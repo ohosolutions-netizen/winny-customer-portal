@@ -4286,6 +4286,7 @@ async function completeCIF() {
         form_name: formLinkName,
         payload:   { data: payload }
       });
+      const recordId = res?.data?.ID || res?.data?.id;
       if (res?.code !== 3000) {
         const errFields = Array.isArray(res?.error)
           ? res.error.map(e => {
@@ -4295,12 +4296,19 @@ async function completeCIF() {
               return null;
             }).filter(Boolean).join(", ")
           : null;
+        // If the record was actually created (ID returned) but there's a post-save
+        // workflow warning (e.g. a Deluge country lookup that fails non-fatally),
+        // log the warning and proceed rather than blocking the user.
+        if (recordId) {
+          console.warn(`[CIF] ${formLinkName} saved with workflow warning (${res?.code}): ${errFields || res?.message}`);
+          return recordId;
+        }
         const hint = errFields
           ? ` — please deselect and re-select the value for: ${errFields}`
           : "";
         throw new Error(`${formLinkName} save failed (${res?.code})${hint}: ${res?.message || JSON.stringify(res)}`);
       }
-      return res?.data?.ID || res?.data?.id;
+      return recordId;
     }
 
     async function cifUpdateRecord(formLinkName, reportLinkName, id, payload) {
@@ -4322,6 +4330,11 @@ async function completeCIF() {
               return null;
             }).filter(Boolean).join(", ")
           : null;
+        // A workflow warning after a successful update should not block the user.
+        if (/country name record was not found/i.test(errFields || "")) {
+          console.warn(`[CIF] ${formLinkName} update workflow warning: ${errFields}`);
+          return res;
+        }
         const hint = errFields
           ? ` — please deselect and re-select the value for: ${errFields}`
           : "";
