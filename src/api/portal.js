@@ -59,6 +59,12 @@ const requestEmail = isPortalReadRequest
           agreementHtml: undefined,
           agreementHtmlByCountry: undefined,
           agreementHtmlByTraveller: undefined,
+          // When the CRM deal destination is a zone name ("Schengen") rather than
+          // a real CRM country record, the caller passes the resolved specific country
+          // so Deluge's "Create Applications" function can look it up successfully.
+          ...(requestContext.resolvedDestination && {
+            destination: requestContext.resolvedDestination
+          }),
           crmDealId: requestDealId,
           serviceNames:   getSelectedServiceNames(),
           serviceType:    selectedServiceType,

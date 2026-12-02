@@ -4072,8 +4072,17 @@ async function completeCIF() {
   showLoader("Submitting your application details...");
 
   try {
+    // For Schengen deals the CRM deal destination is the zone name "Schengen",
+    // which is not a CRM country record.  Resolve the actual specific country
+    // from the saved CIF instances (e.g. "Switzerland") so Deluge can look it up.
+    const schengenInstance = instances.find(
+      inst => inst.type === "schengen" && inst.country.toLowerCase() !== "schengen"
+    );
+    const resolvedDestination = schengenInstance ? schengenInstance.country : undefined;
+
     const requestId = await submitPortalCrmRequest(
-      "Create Applications"
+      "Create Applications",
+      resolvedDestination ? { resolvedDestination } : undefined
     );
 
     if (!requestId) {
