@@ -385,6 +385,11 @@ applicationData.customer = mergeDeep(
       const previousCustomer = mergeDeep({}, applicationData.customer || {});
       const previousSync = mergeDeep({}, applicationData.crmSync || {});
       const localDraft = loadStoredApplicationDraft(dealId, applicationId);
+      // Capture the application's own customer email BEFORE previousCustomer
+      // overwrites it. This is what the Deluge ownership check expects — not
+      // the current login session's email, which may differ (coordinator view,
+      // or user changed email after creating the application).
+      const appOwnEmail = localDraft?.customer?.email || "";
       replaceApplicationData(localDraft ? mergeDeep(blankApplication(), localDraft) : blankApplication());
       applicationData.customer = mergeDeep(applicationData.customer, previousCustomer);
       applicationData.crmSync = mergeDeep(applicationData.crmSync, previousSync);
@@ -412,7 +417,12 @@ applicationData.customer = mergeDeep(
 
   try {
     const details =
-      await fetchApplicationDetailsViaPortalRequest(dealId);
+      await fetchApplicationDetailsViaPortalRequest(dealId, {
+        // Use the application's own CRM contact email (from local draft)
+        // so the Deluge ownership check passes even when the portal
+        // session email differs (coordinator view, changed email, etc.).
+        appCustomerEmail: appOwnEmail || applicationPreview?.customerEmail || undefined
+      });
 
     if (loadSequence !== applicationLoadSequence) return;
     hydrateApplicationDetails(details);

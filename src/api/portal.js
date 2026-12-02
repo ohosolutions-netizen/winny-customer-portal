@@ -34,8 +34,12 @@ import { deriveQuestionnaireUnits } from "../core/questionnaire.js";
       const isPortalReadRequest =
   requestType === "Get Applications" ||
   requestType === "Get Application Details";
+// For "Get Application Details", prefer the application's own CRM contact
+// email (passed via requestContext) over the portal session's login email.
+// This handles: coordinator opening another customer's app, user changing
+// email after creating the application, or multi-login scenarios.
 const requestEmail = isPortalReadRequest
-  ? (applicationData.crmSync.loggedInEmail || applicationData.customer.email || "")
+  ? (requestContext.appCustomerEmail || applicationData.crmSync.loggedInEmail || applicationData.customer.email || "")
   : (applicationData.customer.email || applicationData.crmSync.loggedInEmail || "");
       const requestDealId = requestContext.crmDealId !== undefined
         ? String(requestContext.crmDealId || "").trim()
@@ -492,6 +496,13 @@ const contact = await findContactByEmail(loggedInEmail);
     requestContext.applicationNumber = options.applicationNumber;
   } else if (!mutateActiveApplication) {
     requestContext.applicationNumber = "";
+  }
+  // Pass the application's own CRM contact email when the caller supplies it.
+  // The Deluge ownership check compares this against deal.Contact.Email, so
+  // using the login-session email fails when the user changed their email or
+  // when a coordinator opens another customer's application.
+  if (options.appCustomerEmail) {
+    requestContext.appCustomerEmail = options.appCustomerEmail;
   }
   const requestId = await submitPortalCrmRequest(
     "Get Application Details",
@@ -1272,6 +1283,15 @@ const stale =
                 ? 1
                 : 0;
       const progressPercent = Math.round((stageIndex / 5) * 100);
+      // Extract the customer/contact email from the deal when Deluge includes it.
+      // Used as the ownership-check email for "Get Application Details" requests
+      // so coordinators and users who changed email can still load full details.
+      const contactObj = deal.Contact_Name && typeof deal.Contact_Name === "object" ? deal.Contact_Name : {};
+      const customerEmail =
+        readZohoValue(deal.Customer_Email) ||
+        readZohoValue(deal.Contact_Email) ||
+        String(contactObj.email || contactObj.Email || "").trim() ||
+        "";
       return {
         source: "crm",
         dealId,
@@ -1279,6 +1299,7 @@ const stale =
         title: readZohoValue(deal.Deal_Name) || "Application",
         destination: readZohoValue(deal.Destination) || "",
         serviceType: readZohoValue(deal.Service_Type) || "",
+        customerEmail,
         stage,
         stageIndex,
         progressPercent,
