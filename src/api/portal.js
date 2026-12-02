@@ -155,8 +155,13 @@ const requestEmail = isPortalReadRequest
           const errMsg = Array.isArray(res?.error) ? res.error.join(", ") : (res?.message || JSON.stringify(res));
           throw new Error(`Creator validation error (${res?.code}): ${errMsg}`);
         } catch (e) {
-          console.error("[Winny] Transport 1 failed:", e.message || e);
-          throw e;   // ← propagate so the caller sees the real error
+          // ZOHO SDK sometimes throws plain objects (not Error instances).
+          // Normalise so callers always get error.message.
+          const eMsg = e instanceof Error
+            ? e.message
+            : (e?.message || e?.Error_Message || (typeof e === 'string' ? e : JSON.stringify(e)) || "addRecords failed");
+          console.error("[Winny] Transport 1 failed:", eMsg);
+          throw e instanceof Error ? e : new Error(eMsg);
         }
       }
 

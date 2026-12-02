@@ -70,19 +70,27 @@ let zPayInstance = null;
       applicationData.crmSync.applicationDetailsSynced = true;
       applicationData.crmSync.lastError = "";
     } catch (error) {
-      applicationData.crmSync.applicationDetailsSynced = false;
-      applicationData.crmSync.lastError =
-        error.message ||
+      // Normalise: ZOHO SDK sometimes throws plain objects, not Error instances.
+      const errMsg =
+        (error instanceof Error ? error.message : null) ||
+        error?.message ||
+        (typeof error === 'string' ? error : null) ||
+        JSON.stringify(error) ||
         "Application detail synchronization failed.";
 
-      saveDraft(false);
-
-      toast(
-        `Could not save travellers and services: ` +
-        applicationData.crmSync.lastError
-      );
-
-      return;
+      // If Deluge says the deal is already paid, treat it as synced — the
+      // local payment status is stale; don't block navigation.
+      if (/already paid/i.test(errMsg)) {
+        applicationData.crmSync.applicationDetailsSynced = true;
+        applicationData.crmSync.lastError = "";
+        // Let the step proceed normally (fall through to state.dealSubStep = targetStep).
+      } else {
+        applicationData.crmSync.applicationDetailsSynced = false;
+        applicationData.crmSync.lastError = errMsg;
+        saveDraft(false);
+        toast(`Could not save travellers and services: ` + errMsg);
+        return;
+      }
     } finally {
       applicationData.crmSync.applicationDetailsSyncInFlight = false;
       hideLoader();
