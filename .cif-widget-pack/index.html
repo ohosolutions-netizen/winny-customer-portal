@@ -257,6 +257,33 @@ button, input, label, select, textarea { font: inherit; }
 .subform-row-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media(max-width:600px){ .subform-row-grid { grid-template-columns: 1fr; } }
 
+/* Confirm modal */
+.cif-modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; z-index: 9999;
+}
+.cif-modal-box {
+  background: var(--bg,#fff); border-radius: 14px; padding: 32px 28px 24px;
+  max-width: 400px; width: 90%; box-shadow: 0 8px 32px rgba(0,0,0,.18);
+  text-align: center; animation: modalIn .18s ease;
+}
+@keyframes modalIn { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.cif-modal-box h3 { margin: 0 0 10px; font-size: 18px; color: var(--navy,#1e3a5f); }
+.cif-modal-box p  { margin: 0 0 24px; color: var(--muted,#6b7280); font-size: 14px; line-height: 1.6; }
+.cif-modal-actions { display: flex; gap: 10px; justify-content: center; }
+.cif-modal-actions .btn-cancel {
+  flex: 1; padding: 10px; border: 1.5px solid var(--border,#d1d5db);
+  border-radius: 8px; background: transparent; color: var(--navy,#1e3a5f);
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.cif-modal-actions .btn-confirm {
+  flex: 1; padding: 10px; border: none; border-radius: 8px;
+  background: var(--accent,#2563eb); color: #fff;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.cif-modal-actions .btn-confirm:hover { opacity: .9; }
+.cif-modal-actions .btn-cancel:hover  { background: var(--surface,#f3f4f6); }
+
 /* Nav buttons bar */
 .nav-bar {
   display: flex; justify-content: space-between; align-items: center;
@@ -311,6 +338,17 @@ button, input, label, select, textarea { font: inherit; }
   <div class="big-icon">⚠️</div>
   <h2>Something went wrong</h2>
   <p id="errorMsg" style="color:var(--red)"></p>
+</div>
+
+<div id="confirmModal" class="cif-modal-overlay" style="display:none">
+  <div class="cif-modal-box">
+    <h3>Submit CIF to Winny Global?</h3>
+    <p>Please make sure all your information is complete and accurate before submitting.</p>
+    <div class="cif-modal-actions">
+      <button class="btn-cancel" id="confirmCancel">Cancel</button>
+      <button class="btn-confirm" id="confirmOK">Submit CIF</button>
+    </div>
+  </div>
 </div>
 
 <div id="phaseSuccess" class="center-screen" style="display:none">
@@ -679,11 +717,14 @@ function showPhase(name) {
 }
 
 // ── Zoho PUBLISH bridge ───────────────────────────────────────────────────
+function getPrivateLinkToken(url) {
+  return url.split("/").filter(Boolean).pop();
+}
 function addBridgeRecord(data) {
   return ZOHO.CREATOR.PUBLISH.addRecords({
     app_name:     APP_NAME,
     form_name:    FORM_NAME,
-    private_link: FORM_PRIVATE_LINK,
+    private_link: getPrivateLinkToken(FORM_PRIVATE_LINK),
     payload:      { data: data }
   }).then(function(res) {
     if (res.code !== 3000) throw new Error("Bridge failed (" + res.code + "): " + (res.message || JSON.stringify(res)));
@@ -693,7 +734,7 @@ function addBridgeRecord(data) {
 function getRecord(id) {
   return ZOHO.CREATOR.PUBLISH.getRecordById({
     app_name: APP_NAME, report_name: REPORT_NAME,
-    private_link: REPORT_PRIVATE_LINK, id: id, field_config: "all"
+    private_link: getPrivateLinkToken(REPORT_PRIVATE_LINK), id: id, field_config: "all"
   }).then(function(res) {
     if (res.code !== 3000) return null;
     return res.data;
@@ -784,12 +825,12 @@ function getVal(key, form) {
   var store = form ? cifData[form] : (cifData.f1 || {});
   return store ? (store[key] || "") : "";
 }
-function evalShowIf(showIf) {
+function evalShowIf(showIf, defaultForm) {
   if (!showIf) return true;
-  if (showIf.anyOf) return showIf.anyOf.some(evalShowIf);
-  if (showIf.allOf) return showIf.allOf.every(evalShowIf);
-  if (showIf.not)   return !evalShowIf(showIf.not);
-  var v = getVal(showIf.key, showIf.form);
+  if (showIf.anyOf) return showIf.anyOf.some(function(s){ return evalShowIf(s, defaultForm); });
+  if (showIf.allOf) return showIf.allOf.every(function(s){ return evalShowIf(s, defaultForm); });
+  if (showIf.not)   return !evalShowIf(showIf.not, defaultForm);
+  var v = getVal(showIf.key, showIf.form || defaultForm);
   if (showIf.equals)      return v === showIf.equals;
   if (showIf.notEquals)   return v !== showIf.notEquals;
   if (showIf.includes)    return v.indexOf(showIf.includes) !== -1;
@@ -845,10 +886,13 @@ function renderField(form, def) {
   var showIf  = def[5];
   var placeholder = def[6] || "";
 
-  if (!evalShowIf(showIf)) return "";
   if (type === "note") return '<div class="field-note">' + esc(label) + '</div>';
+  // Always render fields with showIf — just hide them initially.
+  // updateVisibility() will toggle them in real-time.
+  var initiallyVisible = !showIf || evalShowIf(showIf, form);
 
   var fieldId = "fld_" + form + "_" + key.replace(/\./g,"_");
+  var rowId   = "row_" + form + "_" + key.replace(/\./g,"_");
   var val     = getFieldVal(form, key);
   var reqHtml = req ? '<span class="req">*</span>' : '';
   var phHtml  = placeholder ? '<span class="hint-label">— ' + esc(placeholder) + '</span>' : '';
@@ -881,7 +925,7 @@ function renderField(form, def) {
     var inputType = type === "phone" ? "tel" : (type === "number" ? "number" : (type === "date" ? "date" : "text"));
     inner = '<input type="'+inputType+'" id="'+fieldId+'" value="'+esc(val)+'" placeholder="'+esc(placeholder)+'" onchange="setF(\''+form+"','"+key+"',this.value)\">";
   }
-  return '<div class="field-row">' +
+  return '<div class="field-row" id="'+rowId+'"'+(initiallyVisible?'':' style="display:none"')+'>' +
     '<label>' + esc(label) + reqHtml + phHtml + '</label>' +
     inner +
   '</div>';
@@ -903,6 +947,7 @@ window.toggleMulti = function(form, key, opt, checked) {
   if (checked && arr.indexOf(opt) === -1) arr.push(opt);
   else arr = arr.filter(function(x){ return x !== opt; });
   setFieldVal(form, key, arr.join(","));
+  updateVisibility();
 };
 
 // ── Subform rendering ─────────────────────────────────────────────────────
@@ -959,8 +1004,9 @@ window.addSubrow = function(sId) {
 function renderSection(sId) {
   var sec = SECTIONS[sId];
   if (!sec) return "";
-  if (sec.showIf && !evalShowIf(sec.showIf)) return "";
-  var isOpen = true; // start sections open
+  // Always render conditional sections — just hide them initially.
+  // updateVisibility() will show/hide them in real-time as field values change.
+  var initiallyVisible = !sec.showIf || evalShowIf(sec.showIf);
   var bodyHtml;
   if (sec.subform) {
     bodyHtml = renderSubformRows(sId, sec) +
@@ -968,7 +1014,7 @@ function renderSection(sId) {
   } else {
     bodyHtml = (sec.fields||[]).map(function(def){ return renderField(sec.form, def); }).join("");
   }
-  return '<div class="section-card" id="sec_'+sId+'">' +
+  return '<div class="section-card" id="sec_'+sId+'" style="'+(initiallyVisible?'':'display:none')+'">' +
     '<div class="section-head open" onclick="toggleSection(\''+sId+'\')">' +
       esc(sec.icon||"") + " " + esc(sec.title) +
       '<span class="section-toggle" id="secToggle_'+sId+'">▲</span>' +
@@ -1006,13 +1052,12 @@ function updateVisibility() {
     if (!sec.subform && sec.fields) {
       sec.fields.forEach(function(def) {
         var key = def[1], showIf = def[5];
+        if (!showIf) return;
         var form = sec.form;
-        var fieldId = "fld_" + form + "_" + key.replace(/\./g,"_");
-        var el = document.getElementById(fieldId);
-        if (!el) return;
-        var row = el.closest(".field-row");
+        var rowId = "row_" + form + "_" + key.replace(/\./g,"_");
+        var row = document.getElementById(rowId);
         if (!row) return;
-        row.style.display = evalShowIf(showIf) ? "" : "none";
+        row.style.display = evalShowIf(showIf, form) ? "" : "none";
       });
     }
   });
@@ -1053,38 +1098,61 @@ window.goStep   = function(dir) {
   window.scrollTo(0,0);
 };
 
+// ── Confirm dialog (replaces native confirm()) ────────────────────────────
+function showConfirm() {
+  return new Promise(function(resolve) {
+    var modal = document.getElementById("confirmModal");
+    modal.style.display = "flex";
+    function cleanup(val) {
+      modal.style.display = "none";
+      document.getElementById("confirmOK").removeEventListener("click", onOK);
+      document.getElementById("confirmCancel").removeEventListener("click", onCancel);
+      modal.removeEventListener("click", onOverlay);
+      resolve(val);
+    }
+    function onOK()      { cleanup(true); }
+    function onCancel()  { cleanup(false); }
+    function onOverlay(e){ if (e.target === modal) cleanup(false); }
+    document.getElementById("confirmOK").addEventListener("click", onOK);
+    document.getElementById("confirmCancel").addEventListener("click", onCancel);
+    modal.addEventListener("click", onOverlay);
+  });
+}
+
 // ── Submit CIF ────────────────────────────────────────────────────────────
 function submitCIF() {
   if (submitting) return;
-  if (!confirm("Submit your CIF to Winny Global? Make sure all information is complete and accurate.")) return;
-  submitting = true;
-  document.getElementById("btnNext").disabled = true;
-  document.getElementById("btnNext").textContent = "Submitting…";
-  var payload = {
-    Traveller_ID: params.Traveller_ID || "",
-    CIF_Type:     params.CIF_Type || "uk",
-    f1: cifData.f1 || {},
-    f2: cifData.f2 || {},
-    f3: cifData.f3 || {},
-    subforms: subforms
-  };
-  addBridgeRecord({
-    Request_Type:      "Submit CIF External",
-    Status:            "Pending",
-    CRM_Deal_ID:       params.CRM_Deal_ID || "",
-    CRM_Traveller_ID:  params.Traveller_ID || "",
-    Payload:           JSON.stringify(payload)
-  }).then(function(recordId) {
-    return pollRecord(recordId, 20, 2000);
-  }).then(function(result) {
-    if (result._timedOut) throw new Error("Still processing — your data may have been saved. Please check with your case officer.");
-    if (result.Status === "Failed") throw new Error(result.Error_Message || "Submission failed. Please try again.");
-    showPhase("Success");
-    try { localStorage.removeItem(draftKey); } catch(e) {}
-  }).catch(function(err) {
-    document.getElementById("errorMsg").textContent = err.message || "An error occurred. Please try again.";
-    showPhase("Error");
-  }).finally(function() { submitting = false; });
+  showConfirm().then(function(ok) {
+    if (!ok) return;
+    submitting = true;
+    document.getElementById("btnNext").disabled = true;
+    document.getElementById("btnNext").textContent = "Submitting…";
+    var payload = {
+      Traveller_ID: params.Traveller_ID || "",
+      CIF_Type:     params.CIF_Type || "uk",
+      f1: cifData.f1 || {},
+      f2: cifData.f2 || {},
+      f3: cifData.f3 || {},
+      subforms: subforms
+    };
+    addBridgeRecord({
+      Request_Type:      "Submit CIF External",
+      Status:            "Pending",
+      CRM_Deal_ID:       params.CRM_Deal_ID || "",
+      CRM_Traveller_ID:  params.Traveller_ID || "",
+      Payload:           JSON.stringify(payload)
+    }).then(function(recordId) {
+      return pollRecord(recordId, 20, 2000);
+    }).then(function(result) {
+      if (result._timedOut) throw new Error("Still processing — your data may have been saved. Please check with your case officer.");
+      if (result.Status === "Failed") throw new Error(result.Error_Message || "Submission failed. Please try again.");
+      showPhase("Success");
+      try { localStorage.removeItem(draftKey); } catch(e) {}
+    }).catch(function(err) {
+      document.getElementById("errorMsg").textContent = err.message || "An error occurred. Please try again.";
+      showPhase("Error");
+    }).finally(function() { submitting = false; });
+  });
 }
 
 // ── Prefill from bridge response ──────────────────────────────────────────
@@ -1176,19 +1244,61 @@ document.addEventListener("DOMContentLoaded", function() {
         Status:           "Pending",
         CRM_Deal_ID:      params.CRM_Deal_ID || "",
         CRM_Traveller_ID: params.Traveller_ID || "",
-        Payload:          JSON.stringify({ Traveller_ID: params.Traveller_ID || "", CIF_Type: params.CIF_Type || "uk" })
+        Payload:          JSON.stringify({ Traveller_ID: params.Traveller_ID || "", CIF_Type: params.CIF_Type || "uk", Trav_Name: params.Trav_Name || "", Trav_Email: params.Trav_Email || "", Trav_DOB: params.Trav_DOB || "", Trav_Mobile: params.Trav_Mobile || "", Trav_Passport: params.Trav_Passport || "" })
       }).then(function(recordId) {
         return pollRecord(recordId, 15, 1500);
       }).then(function(result) {
         if (result && result.Status === "Success" && result.CRM_Response) {
           try {
             var data = JSON.parse(result.CRM_Response);
-            if (data.travellerName) {
+            // Handle flat CRM response: {Name, Email, DOB, Mobile, Passport}
+            if (data.Name || data.Email || data.DOB) {
+              var fullName = (data.Name || "").trim();
+              if (fullName) {
+                travellerName = fullName;
+                var pill = document.getElementById("navPill");
+                if (pill) { pill.textContent = "👤 " + travellerName; pill.style.display=""; }
+              }
+              // Split name into first / last
+              var nameParts = fullName.split(" ");
+              var firstName = nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : fullName;
+              var lastName  = nameParts.length > 1 ? nameParts[nameParts.length - 1] : "";
+              // Parse Zoho "DD-Mon-YYYY" date strings to HTML "YYYY-MM-DD"
+              var parseZohoDate = function(s) {
+                if (!s) return "";
+                if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+                var mo = {Jan:"01",Feb:"02",Mar:"03",Apr:"04",May:"05",Jun:"06",Jul:"07",Aug:"08",Sep:"09",Oct:"10",Nov:"11",Dec:"12"};
+                var m = s.match(/^(\d{2})-([A-Za-z]{3})-(\d{4})$/);
+                return m ? m[3] + "-" + (mo[m[2]] || "00") + "-" + m[1] : "";
+              };
+              // Map questionnaire marital status to CIF dropdown values
+              var maritalMap = {
+                "Single(Never Married)": "Single",
+                "Married":               "Married or civil partner",
+                "Divorced":              "Divorced or partnership dissolved",
+                "Widowed":               "Widowed or a surviving civil partner",
+                "Separated":             "Separated"
+              };
+              var cifMarital = maritalMap[data.MaritalStatus] || "";
+              applyPrefill({ f1: {
+                "Your_name_as_printed_in_your_passport.first_name": firstName,
+                "Your_name_as_printed_in_your_passport.last_name":  lastName,
+                "Date_of_Birth":                                     data.DOB      || "",
+                "Provide_Email_address":                             data.Email    || "",
+                "Provide_your_telephone_number":                     data.Mobile   || "",
+                "Passport_number_or_travel_document_reference_number": data.Passport || "",
+                "What_is_your_relationship_status":                  cifMarital,
+                "What_is_the_main_reason_for_your_visit_to_the_UK":  data.Purpose     || "",
+                "Date_you_plan_to_arrive_in_the_UK":                 parseZohoDate(data.TravelStart),
+                "Date_you_plan_to_leave_the_UK":                     parseZohoDate(data.TravelEnd)
+              }});
+            } else if (data.travellerName) {
+              // Legacy format support
               travellerName = data.travellerName;
               var pill = document.getElementById("navPill");
               if (pill) { pill.textContent = "👤 " + travellerName; pill.style.display=""; }
+              applyPrefill(data.prefill);
             }
-            applyPrefill(data.prefill);
           } catch(e) {}
         }
         showPhase("Ready");

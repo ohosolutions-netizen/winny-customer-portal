@@ -1281,8 +1281,8 @@ const stale =
       if (!dealId) return [];
       if (hasCreatorRestTransport()) {
         const attempts = [
-          () => crmRest("GET", `/${CONFIG.modules.deals}/${dealId}/Traveller_Details?per_page=100`),
-          () => crmRest("GET", `/${CONFIG.modules.travellers}/search?criteria=${encodeURIComponent(`(Deal_Name:equals:${dealId})`)}`)
+          () => crmRest("GET", `/${CONFIG.modules.deals}/${dealId}/Traveller_Details?per_page=100&fields=id,Name,First_Name,Last_Name,Email,Mobile,Date_of_Birth,Passport_Number,Traveller_Type,Traveller_Relation,Family_Group,Agreement_Signed,Agreement_Signed_At`),
+          () => crmRest("GET", `/${CONFIG.modules.travellers}/search?criteria=${encodeURIComponent(`(Deal_Name:equals:${dealId})`)}&fields=id,Name,First_Name,Last_Name,Email,Mobile,Date_of_Birth,Passport_Number,Traveller_Type,Traveller_Relation,Family_Group,Deal_Name,Agreement_Signed,Agreement_Signed_At`)
         ];
         for (const attempt of attempts) {
           try { const r = await attempt(); const rows = getResponseRows(r); if (rows.length) return rows; } catch(e) { console.warn(e); }
@@ -1292,7 +1292,7 @@ const stale =
         try { const r = await ZOHO.CRM.API.getRelatedRecords({ Entity: CONFIG.modules.deals, RecordID: dealId, RelatedList: "Traveller_Details", page: 1, per_page: 100 }); const rows = getResponseRows(r); if (rows.length) return rows; } catch(e) { console.warn(e); }
       }
       if (canUseCrmSdk() && window.ZOHO?.CRM?.API?.getAllRecords) {
-        const r = await crmGetRecords(CONFIG.modules.travellers, "id,Name,First_Name,Last_Name,Email,Mobile,Date_of_Birth,Destination_Name,Service_Type,Traveller_Type,Traveller_Relation,Family_Group,Deal_Name,Created_Time");
+        const r = await crmGetRecords(CONFIG.modules.travellers, "id,Name,First_Name,Last_Name,Email,Mobile,Date_of_Birth,Passport_Number,Destination_Name,Service_Type,Traveller_Type,Traveller_Relation,Family_Group,Deal_Name,Created_Time");
         return getResponseRows(r).filter((row) => readZohoId(row.Deal_Name) === String(dealId));
       }
       return [];
@@ -1353,6 +1353,8 @@ const stale =
             usedCrmIds.add(traveller.crmId);
             const crmFamilyGroup = readZohoValue(matchingRow.Family_Group);
             if (crmFamilyGroup && !traveller.familyId) traveller.familyId = crmFamilyGroup;
+            const crmPassport = readZohoValue(matchingRow.Passport_Number);
+            if (crmPassport) traveller.passportNumber = String(crmPassport);
           }
         }
 
@@ -1641,6 +1643,7 @@ applicationData.stepStatus.dealCompleted =
           nationality:  readZohoValue(row.Nationality)  || "Indian",
           email:           readZohoValue(row.Email)  || "",
           mobile:          readZohoValue(row.Mobile) || "",
+          passportNumber:  readZohoValue(row.Passport_Number) || "",
           serviceType:     readZohoValue(row.Service_Type) || applicationData.deal.goal || "",
           agreementSigned: local.agreementSigned || crmSigned,
           agreementSignedAt: local.agreementSignedAt || readZohoValue(row.Agreement_Signed_At) || "",

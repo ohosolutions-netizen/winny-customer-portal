@@ -1648,8 +1648,14 @@ if (finance) {
             const isActive = t.id === state.activeCifTraveller;
             const saved = cifIsInstanceSaved(t.id, instance?.id);
             const CIF_PAGE_PERMALINK = "https://creatorapp.zohopublic.in/hpatel_winnyedu/hiren-patel/page-perma/CIF_EXTERNAL/OMBMD4FZTZrHzX1aZajjZC8jjprymVWr0hsVnfQtSgOwXTpVvbssxKBzXXSOhGq9rkthjKCPFbqfGabDjUNkSS4mYjjwWqjCynQh";
+            const _cifTravName = `${t.firstName || ""} ${t.lastName || ""}`.trim();
             const cifExtUrl = t.crmId && applicationData.deal.crmDealId
-              ? `${CIF_PAGE_PERMALINK}?CRM_Deal_ID=${encodeURIComponent(applicationData.deal.crmDealId)}&Traveller_ID=${encodeURIComponent(t.crmId)}&CIF_Type=uk`
+              ? `${CIF_PAGE_PERMALINK}?CRM_Deal_ID=${encodeURIComponent(String(applicationData.deal.crmDealId))}&Traveller_ID=${encodeURIComponent(t.crmId)}&CIF_Type=uk` +
+                `&Trav_Name=${encodeURIComponent(_cifTravName)}` +
+                `&Trav_Email=${encodeURIComponent(t.email || "")}` +
+                `&Trav_DOB=${encodeURIComponent(t.dob || "")}` +
+                `&Trav_Mobile=${encodeURIComponent(t.mobile || "")}` +
+                `&Trav_Passport=${encodeURIComponent(t.passportNumber || "")}`
               : "";
             return `<div class="cifx-mc ${isActive ? "on" : ""}" onclick="cifSwitchTraveller('${t.id}')">
               <div class="cifx-mc-top">
@@ -1721,6 +1727,14 @@ if (finance) {
       state.cifMetadataLoading[stage.form] = (async () => {
         let rawFields = [];
         const failures = [];
+        // If neither SDK method is ready yet, poll up to 5 s before giving up.
+        // Mirrors the waitForCreatorApi pattern in questionnaire.js.
+        if (!window.ZOHO?.CREATOR?.META?.getFields && !window.ZOHO?.CREATOR?.API?.invokeUrl) {
+          for (let waited = 0; waited < 5000; waited += 500) {
+            await new Promise(r => setTimeout(r, 500));
+            if (window.ZOHO?.CREATOR?.META?.getFields || window.ZOHO?.CREATOR?.API?.invokeUrl) break;
+          }
+        }
         if (window.ZOHO?.CREATOR?.META?.getFields) {
           try {
             const response = await ZOHO.CREATOR.META.getFields({ app_name:CONFIG.creator.appLinkName, form_name:stage.form });
