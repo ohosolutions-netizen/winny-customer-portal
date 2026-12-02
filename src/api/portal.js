@@ -1611,6 +1611,26 @@ if (/partial/i.test(applicationData.payment.status)) {
 
 applicationData.stepStatus.dealCompleted =
   isFullyPaidStatus(applicationData.payment.status);
+
+// Advance the portal step to match the CRM stage so an application that was
+// progressed in the original Zoho widget (or on another device) opens at the
+// right step when no local draft has set currentStep yet.
+if (!applicationData.currentStep || applicationData.currentStep <= 1) {
+  if (/submitted|closed/i.test(crmStage)) {
+    applicationData.currentStep = 6;
+    applicationData.stepStatus.questionnaireCompleted = true;
+    applicationData.stepStatus.cifCompleted = true;
+  } else if (/review/i.test(crmStage)) {
+    applicationData.currentStep = 5;
+    applicationData.stepStatus.questionnaireCompleted = true;
+    applicationData.stepStatus.cifCompleted = true;
+  } else if (/cif|document submission|documents?/i.test(crmStage)) {
+    applicationData.currentStep = 4;
+    applicationData.stepStatus.questionnaireCompleted = true;
+  } else if (/case question|questionnaire/i.test(crmStage) || isFullyPaidStatus(applicationData.payment.status)) {
+    applicationData.currentStep = 3;
+  }
+}
     }
 
     function hydrateTravellersFromCrm(rows) {

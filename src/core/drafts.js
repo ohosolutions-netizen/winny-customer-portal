@@ -437,9 +437,12 @@ applicationData.customer = mergeDeep(
       hydrateTravellersFromCrm(travellers);
     }
 
+    // Suppress the Deluge ownership-check message (coordinator opening another
+    // customer's application) — the CRM fallback above already loaded the data.
     toast(
-      error.message ||
-      "Application details could not be completely refreshed."
+      /does not belong/i.test(error.message)
+        ? "Some application details were loaded from CRM (full portal sync unavailable)."
+        : (error.message || "Application details could not be completely refreshed.")
     );
   } finally {
     if (!stayOnDashboard) hideLoader();
