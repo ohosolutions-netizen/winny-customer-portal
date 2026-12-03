@@ -397,6 +397,12 @@ async function saveQuestionnaire(familyId, travellerIndex) {
     const recordData = {
       ...commonFields,
       Traveller_Type: travellerType,
+      // Override Client_Name with this traveller's own name so the Deluge
+      // document-requirement automation can link each record to the correct
+      // CRM Traveller. commonFields sets the unit primary's name for all, which
+      // causes every companion's Creator record to show up under the primary's
+      // CRM traveller, skipping companion document checklists entirely.
+      Client_Name: travellerName || commonFields.Client_Name,
       ...perTravellerFields,
     };
 
