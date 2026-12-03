@@ -967,8 +967,11 @@ if (questionnaireSubmitted) {
   const travellers = applicationData.deal.travellers || [];
   const _distinctFamilyIds = [...new Set(travellers.map(t => t.familyId || "family-1"))];
   const isMultiUnit = _distinctFamilyIds.length > 1;
+  // submittedUnits is keyed by familyId when submitted via portal, or by
+  // traveller id when hydrated from CRM submittedClients. Accept either scheme.
   const allDone = hasUnitTracking
-    ? travellers.every(t => t.id && submittedUnits[t.id])
+    ? (_distinctFamilyIds.every(fid => submittedUnits[fid]) ||
+       travellers.every(t => t.id && submittedUnits[t.id]))
     : !isMultiUnit;
 
   if (allDone) {
