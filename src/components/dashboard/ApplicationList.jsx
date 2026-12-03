@@ -133,7 +133,7 @@ function ApplicationCard({ app }) {
         <button
           className="btn primary db-continue-row-btn"
           type="button"
-          onClick={e => { e.stopPropagation(); openApplication(app.dealId || "", app.applicationId || ""); }}
+          onClick={e => { e.stopPropagation(); openApplication(app.dealId || "", app.applicationId || "", { applicationPreview: app }); }}
         >
           Continue →
         </button>

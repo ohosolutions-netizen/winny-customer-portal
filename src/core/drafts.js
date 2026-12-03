@@ -178,6 +178,7 @@ localStorage.setItem(indexKey, JSON.stringify(drafts));
         stage: getApplicationStage(draft),
         stageIndex: getApplicationJourneyStageIndex(draft),
         progressPercent: getApplicationCompletionPercent(draft),
+        customerEmail: draft?.customer?.email || "",
         paymentStatus: draft?.payment?.status || "Pending",
         status: draft?.stepStatus?.submitted ? "Submitted" : "In Progress",
         lastSavedAt: draft?.lastSavedAt || ""
@@ -392,6 +393,13 @@ applicationData.customer = mergeDeep(
       const appOwnEmail = localDraft?.customer?.email || "";
       replaceApplicationData(localDraft ? mergeDeep(blankApplication(), localDraft) : blankApplication());
       applicationData.customer = mergeDeep(applicationData.customer, previousCustomer);
+      // Restore the application's own email after previousCustomer merge —
+      // previousCustomer.email is the login email and may differ (coordinator,
+      // changed email after payment). Keeping appOwnEmail ensures the Deluge
+      // ownership check continues to pass on subsequent loads of this draft.
+      if (appOwnEmail && appOwnEmail !== previousCustomer.email) {
+        applicationData.customer.email = appOwnEmail;
+      }
       applicationData.crmSync = mergeDeep(applicationData.crmSync, previousSync);
       if (!applicationData.deal.crmContactId && previousSync.crmContactId) applicationData.deal.crmContactId = previousSync.crmContactId;
       if (applicationId && !applicationData.applicationId) applicationData.applicationId = applicationId;

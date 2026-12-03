@@ -137,7 +137,11 @@ async function submitSingleRecord(recordData) {
     throw new Error("Zoho Creator connection is unavailable. The questionnaire was saved only as a local draft and was not submitted.");
   }
 
-  throw lastError || new Error("Zoho Creator did not create the questionnaire record.");
+  if (lastError instanceof Error) throw lastError;
+  throw new Error(
+    lastError?.message || lastError?.error || (lastError ? JSON.stringify(lastError) : null) ||
+    "Zoho Creator did not create the questionnaire record."
+  );
 }
 
 // ── saveQuestionnaire ──────────────────────────────────────────────────────

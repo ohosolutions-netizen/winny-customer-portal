@@ -4,6 +4,7 @@ import {
   hasApplicationInfo, getCurrentStage, getStageNote, getJourneyStageIndex, getCustomerName, isVisitTravel
 } from "../../core/derive.js";
 import { openApplication, startNewApplication } from "../../core/drafts.js";
+import { getApplicationCards } from "../../core/derive.js";
 import ApplicationList from "./ApplicationList.jsx";
 
 export default function Dashboard() {
@@ -30,7 +31,12 @@ export default function Dashboard() {
 
   const initials = appTitle.split(/\s+/).filter(Boolean).slice(0, 2).map(w => (w[0] || "").toUpperCase()).join("") || "?";
 
-  const handleContinue = () => openApplication(dealId, appId);
+  const handleContinue = () => {
+    const card = getApplicationCards().find(c =>
+      (dealId && c.dealId === dealId) || (!dealId && appId && c.applicationId === appId)
+    ) || null;
+    openApplication(dealId, appId, { applicationPreview: card });
+  };
 
   return (
     <section id="dashboardView" className="dashboard db-redesign">
