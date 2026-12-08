@@ -19,7 +19,8 @@ import {
 import { showDashboard, showWizard, showStep } from "./navigation.js";
 import {
   fetchApplicationDetailsViaPortalRequest, hydrateApplicationDetails,
-  findDealById, hydrateDealFromCrm, findTravellersForDeal, hydrateTravellersFromCrm
+  findDealById, hydrateDealFromCrm, findTravellersForDeal, hydrateTravellersFromCrm,
+  submitPortalCrmRequest, pollCreatorRecord
 } from "../api/portal.js";
 import { hasZohoTransport } from "../api/zoho.js";
 
@@ -51,6 +52,45 @@ draft.stepStatus?.dealCompleted || draft.stepStatus?.questionnaireCompleted ||
       }
     }
 
+    // ── Creator backend helpers (fire-and-forget save / authoritative load) ──
+
+    async function _saveDraftToCreator(dealId, draftJson) {
+      if (!dealId || !hasZohoTransport()) return;
+      try {
+        const recordId = await submitPortalCrmRequest("Save Draft", {
+          CRM_Deal_ID:        dealId,
+          Payload:            draftJson,
+          Customer_Email:     applicationData.customer.email || applicationData.crmSync.loggedInEmail || "",
+          Application_Number: applicationData.applicationId || ""
+        });
+        // poll up to 5×2s — just log; never surface errors to the user
+        if (recordId) {
+          const rec = await pollCreatorRecord(recordId, 5, 2000);
+          if (rec?.Status !== "Success") console.warn("[Winny] Save Draft to Creator returned:", rec?.Status, rec?.Error_Message);
+        }
+      } catch (e) {
+        console.warn("[Winny] Save Draft to Creator failed (non-blocking):", e.message || e);
+      }
+    }
+
+    async function _loadDraftFromCreator(dealId) {
+      if (!dealId || !hasZohoTransport()) return null;
+      try {
+        const recordId = await submitPortalCrmRequest("Load Draft", {
+          CRM_Deal_ID:    dealId,
+          Customer_Email: applicationData.customer.email || applicationData.crmSync.loggedInEmail || "",
+          Application_Number: applicationData.applicationId || ""
+        });
+        if (!recordId) return null;
+        const rec = await pollCreatorRecord(recordId, 5, 2000);
+        if (rec?.Status !== "Success" || !rec?.CRM_Response) return null;
+        return JSON.parse(rec.CRM_Response);
+      } catch (e) {
+        console.warn("[Winny] Load Draft from Creator failed (non-blocking):", e.message || e);
+        return null;
+      }
+    }
+
     // ── save / load / index ──
     function saveDraft(showToast) {
       applicationData.lastSavedAt = new Date().toISOString();
@@ -63,6 +103,11 @@ draft.stepStatus?.dealCompleted || draft.stepStatus?.questionnaireCompleted ||
       } catch (error) {
         console.error(error);
         toast("Could not save draft locally.");
+      }
+      // Fire-and-forget Creator backend save (non-blocking)
+      const dealIdForCreator = String(applicationData.deal.crmDealId || "").trim();
+      if (dealIdForCreator) {
+        _saveDraftToCreator(dealIdForCreator, JSON.stringify(applicationData));
       }
       requestRender();
     }
@@ -129,7 +174,7 @@ Object.keys(drafts).forEach((key) => {
   }
 });
 
-drafts[currentKey] = applicationData;
+drafts[currentKey] = JSON.parse(JSON.stringify(applicationData));
 localStorage.setItem(indexKey, JSON.stringify(drafts));
       state.localApplicationDrafts = draftsToApplicationCards(drafts);
     }
@@ -386,12 +431,29 @@ applicationData.customer = mergeDeep(
       const previousCustomer = mergeDeep({}, applicationData.customer || {});
       const previousSync = mergeDeep({}, applicationData.crmSync || {});
       const localDraft = loadStoredApplicationDraft(dealId, applicationId);
+
+      // If there's a CRM Deal ID, try loading the authoritative draft from Creator
+      // and use whichever version (local vs Creator) was saved more recently.
+      let chosenDraft = localDraft;
+      if (dealId && hasZohoTransport()) {
+        try {
+          const creatorDraft = await _loadDraftFromCreator(dealId);
+          if (creatorDraft) {
+            const localTs  = localDraft?.lastSavedAt  ? new Date(localDraft.lastSavedAt).getTime()  : 0;
+            const remoteTs = creatorDraft?.lastSavedAt ? new Date(creatorDraft.lastSavedAt).getTime() : 0;
+            if (remoteTs > localTs) chosenDraft = creatorDraft;
+          }
+        } catch (e) {
+          console.warn("[Winny] Creator draft load skipped:", e.message || e);
+        }
+      }
+
       // Capture the application's own customer email BEFORE previousCustomer
       // overwrites it. This is what the Deluge ownership check expects — not
       // the current login session's email, which may differ (coordinator view,
       // or user changed email after creating the application).
-      const appOwnEmail = localDraft?.customer?.email || "";
-      replaceApplicationData(localDraft ? mergeDeep(blankApplication(), localDraft) : blankApplication());
+      const appOwnEmail = chosenDraft?.customer?.email || "";
+      replaceApplicationData(chosenDraft ? mergeDeep(blankApplication(), chosenDraft) : blankApplication());
       applicationData.customer = mergeDeep(applicationData.customer, previousCustomer);
       // Restore the application's own email after previousCustomer merge —
       // previousCustomer.email is the login email and may differ (coordinator,
@@ -408,7 +470,7 @@ applicationData.customer = mergeDeep(
         applicationData.deal.crmDealId = dealId;
         applicationData.deal.dealSavedToCRM = true;
       }
-      if (!localDraft && applicationPreview) {
+      if (!chosenDraft && applicationPreview) {
         applicationData.deal.dealName = applicationPreview.title || "";
         applicationData.deal.destination = applicationPreview.destination || "";
         applicationData.payment.status = applicationPreview.paymentStatus || "Pending";

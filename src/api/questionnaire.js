@@ -28,7 +28,7 @@ const functionTypeMap = { wedding:"Wedding", engagement:"Engagement", reception:
 const maritalStatusMap = { single:"Single(Never Married)", married:"Married", divorced:"Divorced", widowed:"Widowed", separated:"Separated" };
 const inviterRelationMap = { direct:"Directly related to me", spouse:"Related to my spouse" };
 const inviterMap = {
-  father:"Father ", mother:"Mother", brother:"Brother", sister:"Sister",
+  father:"Father", mother:"Mother", brother:"Brother", sister:"Sister",
   son:"Son", daughter:"Daughter", uncle:"Uncle", aunt:"Aunt", cousin:"Cousin",
   grandson:"Grandson", granddaughter:"Granddaughter", husband:"Husband", wife:"Wife", grandparents:"Grandparents"
 };
@@ -498,12 +498,8 @@ async function submitQuestionnaire(familyId = "family-1", travellerIndex) {
     if (!applicationData.questionnaire.creatorRecordIds) {
       applicationData.questionnaire.creatorRecordIds = {};
     }
-    if (!applicationData.questionnaire.creatorRecordIds[familyId]) {
-      applicationData.questionnaire.creatorRecordIds[familyId] = [];
-    }
-    travellerResults.forEach(r => {
-      applicationData.questionnaire.creatorRecordIds[familyId].push(r.creatorRecordId);
-    });
+    // Always replace (not append) so retries don't accumulate duplicate IDs
+    applicationData.questionnaire.creatorRecordIds[familyId] = travellerResults.map(r => r.creatorRecordId);
 
     // Backward-compat: set creatorRecordId to the primary applicant's record
     const primaryResult = travellerResults.find(r =>

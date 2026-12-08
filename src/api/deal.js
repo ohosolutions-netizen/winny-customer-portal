@@ -773,8 +773,7 @@ if (isDealSaved()) {
         }
 
         saveDraft(false);
-      requestRender();
-      requestRender();
+        requestRender();
         toast("Application saved ✓ You can now add travellers.");
       } catch (error) {
         console.error(error);

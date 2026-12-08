@@ -267,9 +267,9 @@ const requestEmail = isPortalReadRequest
         }
       }
 
-      // Timed out — return optimistic success so UI doesn't block
+      // Timed out — throw so callers can handle it properly
       console.warn("[Winny] Poll timed out after", maxAttempts, "attempts.");
-      return { Status: "Success", _timedOut: true };
+      throw new Error("Operation timed out. Please try again.");
     }
 
     // ── portal load + application details ──

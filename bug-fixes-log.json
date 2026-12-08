@@ -1,0 +1,79 @@
+[
+  {
+    "id": "BUG-002",
+    "title": "Timeout pretending to succeed",
+    "file": "src/api/portal.js",
+    "line": 272,
+    "description": "When Zoho took too long to respond, the app was silently returning success instead of showing an error. This caused the UI to move forward thinking the operation succeeded when it hadn't.",
+    "fix": "Changed the timeout return to throw a proper Error so callers show 'Operation timed out. Please try again.'",
+    "test_steps": [
+      "Open the portal and start a new application",
+      "Trigger an action that calls Zoho (e.g. Save Deal or Submit Application)",
+      "Simulate a slow/no network (DevTools > Network > Offline or throttle)",
+      "Confirm an error toast appears saying 'Operation timed out. Please try again.'",
+      "Confirm the app does NOT advance to the next step or show success"
+    ]
+  },
+  {
+    "id": "BUG-007",
+    "title": "Retrying questionnaire save created duplicate IDs",
+    "file": "src/api/questionnaire.js",
+    "line": 504,
+    "description": "When saving questionnaire answers failed and the user retried, the app added new Zoho record IDs on top of existing ones instead of replacing them. After 2 retries you would have 2 copies of the same ID.",
+    "fix": "Changed .push() to array replacement using .map() so each save always produces a clean, deduplicated list of IDs.",
+    "test_steps": [
+      "Fill in questionnaire step and click Save",
+      "If first save succeeds, check localStorage: applicationData.questionnaire.creatorRecordIds should have exactly 1 ID per family group",
+      "To test retry: temporarily break network, click Save (it fails), restore network, click Save again",
+      "Confirm creatorRecordIds still has exactly 1 ID per family group (no duplicates)",
+      "Verify the questionnaire step does not show duplicate traveller records in Zoho Creator"
+    ]
+  },
+  {
+    "id": "BUG-008",
+    "title": "Switching applications mixed up their data",
+    "file": "src/core/drafts.js",
+    "line": 132,
+    "description": "When saving a draft, the app stored a live shortcut to the current application data instead of a copy. Any later changes to the active application secretly overwrote the saved data of previous applications. Real example: WG-2026-6928 ended up with WG-2026-1151's traveller IDs.",
+    "fix": "Deep-clone the data using JSON.parse(JSON.stringify(...)) before storing in drafts so each application's saved data is completely independent.",
+    "test_steps": [
+      "Open Application A, fill in traveller names, click Save",
+      "Open Application B (different deal), fill in different traveller names, click Save",
+      "Go back to Application A",
+      "Open browser DevTools > Application > Local Storage",
+      "Confirm Application A's draft still shows its own traveller names (not Application B's)",
+      "Confirm Application A's travellerIds do not contain any IDs belonging to Application B"
+    ]
+  },
+  {
+    "id": "BUG-010",
+    "title": "Screen refreshed twice after saving deal",
+    "file": "src/api/deal.js",
+    "line": 776,
+    "description": "After successfully saving deal information, the app called requestRender() twice in a row. The second call was redundant and caused an unnecessary extra re-render.",
+    "fix": "Removed the duplicate requestRender() call. Only one refresh now happens after a successful deal save.",
+    "test_steps": [
+      "Open a new application and fill in the deal/customer information on Step 1",
+      "Click Save",
+      "Confirm the success toast 'Application saved ✓ You can now add travellers.' appears once",
+      "Confirm the page does not flicker or render twice (open DevTools Console and check for double render logs if needed)",
+      "Confirm the traveller section unlocks normally after save"
+    ]
+  },
+  {
+    "id": "BUG-016",
+    "title": "Father relationship had a hidden trailing space",
+    "file": "src/api/questionnaire.js",
+    "line": 31,
+    "description": "In the inviter relationship dropdown, 'Father' was stored as 'Father ' (with a trailing space). This would cause the value to not match correctly when compared against or read back from Zoho.",
+    "fix": "Removed the trailing space. 'Father ' is now stored as 'Father'.",
+    "test_steps": [
+      "Open the questionnaire step for a Visit/Travel application",
+      "Find the 'Inviter Relationship' or 'Relationship to Inviter' dropdown",
+      "Select 'Father' from the dropdown",
+      "Save the form",
+      "Re-open the form and confirm 'Father' is still selected (not blank or mismatched)",
+      "Check Zoho Creator to confirm the saved value is 'Father' without any trailing space"
+    ]
+  }
+]

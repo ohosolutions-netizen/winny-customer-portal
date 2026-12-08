@@ -1,0 +1,108 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// PORTAL DRAFT — DELUGE HANDLERS  (Step 2 of the backend storage plan)
+//
+// WHERE TO PASTE:
+//   Open Portal_CRM_Request → Workflow → On Add (your existing workflow).
+//   Find this block near the end of the early-return section:
+//
+//       // ── Update Doc Token (early-return) ──
+//       if(input.Request_Type == "Update Doc Token")
+//       {
+//           ...
+//           input.Status = "Success";
+//           return;
+//       }
+//
+//   Paste the two blocks below IMMEDIATELY AFTER that closing brace,
+//   BEFORE the line:
+//       // ── Step 2: Parse payload ──
+//
+//   Both handlers use early return; so they never reach the payload-parsing
+//   code below them.
+// ═══════════════════════════════════════════════════════════════════════════
+
+
+	// ── Save Draft (early-return) ────────────────────────────────────────────
+	if(input.Request_Type == "Save Draft")
+	{
+		deal_id = ifnull(input.CRM_Deal_ID,"").trim();
+		draft_json = ifnull(input.Payload,"").toString();
+		customer_email = ifnull(input.Customer_Email,"").trim();
+		app_id = ifnull(input.Application_Number,"").trim();
+		if(deal_id == "")
+		{
+			input.Status = "Failed";
+			input.Error_Message = "Save Draft: CRM_Deal_ID is required.";
+			return;
+		}
+		existing_draft = Portal_Draft[Deal_ID == deal_id];
+		if(existing_draft.count() > 0)
+		{
+			existing_draft.Draft_JSON = draft_json;
+			existing_draft.Last_Saved_At = zoho.currentdatetime.toString("yyyy-MM-dd'T'HH:mm:ss");
+			existing_draft.Customer_Email = customer_email;
+			existing_draft.Application_ID = app_id;
+			existing_draft.Status = "Active";
+		}
+		else
+		{
+			insert into Portal_Draft
+			[
+				Added_User = zoho.loginuser
+				Deal_ID = deal_id
+				Customer_Email = customer_email
+				Application_ID = app_id
+				Draft_JSON = draft_json
+				Last_Saved_At = zoho.currentdatetime.toString("yyyy-MM-dd'T'HH:mm:ss")
+				Status = "Active"
+			];
+		}
+		input.Status = "Success";
+		input.Error_Message = "";
+		return;
+	}
+	// ── Load Draft (early-return) ────────────────────────────────────────────
+	if(input.Request_Type == "Load Draft")
+	{
+		deal_id = ifnull(input.CRM_Deal_ID,"").trim();
+		if(deal_id == "")
+		{
+			input.Status = "Failed";
+			input.Error_Message = "Load Draft: CRM_Deal_ID is required.";
+			return;
+		}
+		existing_draft = Portal_Draft[Deal_ID == deal_id && Status == "Active"];
+		if(existing_draft.count() > 0)
+		{
+			input.CRM_Response = existing_draft.get(0).Draft_JSON.toString();
+		}
+		// No draft found is NOT an error — the widget falls back to localStorage
+		input.Status = "Success";
+		input.Error_Message = "";
+		return;
+	}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// WHAT THESE DO (plain English):
+//
+// Save Draft:
+//   Receives the full application JSON in the Payload field.
+//   If a Portal_Draft record already exists for this Deal → updates it.
+//   If not → creates a new Portal_Draft record.
+//   Always returns Status = "Success".
+//
+// Load Draft:
+//   Looks up the Portal_Draft record for the given CRM_Deal_ID.
+//   If found → copies its Draft_JSON into CRM_Response.
+//   If not found → Status = "Success" with empty CRM_Response
+//   (the widget then uses its localStorage copy as fallback).
+//
+// SYNTAX NOTES (why we used these patterns):
+//   - "existing_draft.FieldName = value" updates all matching rows in-place,
+//     same style as "otpRecords.Used = true" in the OTP handler.
+//   - "insert into Portal_Draft [...]" creates a new record natively,
+//     same style as "insert into Agreement_OTP_Store [...]" in the OTP handler.
+//   - Both blocks start with standalone "if" (not "else if") and end with
+//     "return;" — same style as Update Doc Token, Questionnaire Snapshot, etc.
+// ═══════════════════════════════════════════════════════════════════════════

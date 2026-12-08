@@ -36,7 +36,6 @@ export async function submitApplication() {
       if (!createReqId) throw new Error("CRM did not return a request record ID.");
 
       const createResult = await pollCreatorRecord(createReqId, 15, 1500);
-      if (createResult._timedOut) throw new Error("Application creation timed out. Please try again.");
       if (createResult.Status !== "Success") throw new Error(createResult.Error_Message || "Application creation failed.");
 
       const crmResponse = safeJsonParse(createResult.CRM_Response || "{}") || {};
