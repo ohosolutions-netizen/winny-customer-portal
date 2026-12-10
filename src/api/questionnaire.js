@@ -32,7 +32,10 @@ const inviterMap = {
   son:"Son", daughter:"Daughter", uncle:"Uncle", aunt:"Aunt", cousin:"Cousin",
   grandson:"Grandson", granddaughter:"Granddaughter", husband:"Husband", wife:"Wife", grandparents:"Grandparents"
 };
-const inviterStatusMap = { citizen:"Citizen", pr:"Permanent Resident", work:"Work Visa Holder", student:"Student Visa Holder" };
+const inviterStatusMap = { citizen:"Citizen", pr:"Permanent Resident", work:"Work Visa Holder", student:"Student Visa Holder", dependent:"Dependent Visa Holder" };
+const inviterOccupMap = { employed:"Employed (Job)", business:"Business Owner / Self-Employed" };
+const sponsorOccupMap = { employed:"Employed (Job)", business:"Business Owner / Self-Employed", retired:"Retired", homemaker:"Homemaker", other:"Other" };
+const sponsorBizTypeMap = { sole:"Sole Proprietorship", partnership:"Partnership", pvtltd:"Private Limited / LLP" };
 const sponsorMap = {
   parent:"Parent (Father / Mother)", spouse:"Spouse (Husband / Wife)", sibling:"Sibling (Brother / Sister)",
   extended:"Extended Relative (Uncle,Aunt,Cousin)", employer:"Current Employee", event:"Event Organizers"
@@ -232,6 +235,8 @@ async function saveQuestionnaire(familyId, travellerIndex) {
       selectedPurposeKeys.includes("family-func") ? (functionTypeMap[q.functionType] || "") : "",
     What_is_the_inviter_s_immigration_status:
       hasInviterPurpose ? (inviterStatusMap[q.inviterStatus] || "") : "",
+    What_is_the_inviter_s_current_occupation:
+      hasInviterPurpose ? (inviterOccupMap[q.inviterOccup] || "") : "",
     Do_you_have_or_will_you_have_invitation_letter_for_your_visit:
       hasInviterPurpose ? (q.invitationLetter === "yes" ? "Yes" : "No") : "",
     Is_the_inviter_related_to_you_directly_or_through_your_spouse:
@@ -306,6 +311,8 @@ async function saveQuestionnaire(familyId, travellerIndex) {
           ({ sponsor:"Some one else will pay for me (sponsor or 3rd party)", inviter:"My Inviter", self:"Self-funded" })[v]
         ).filter(Boolean),
         Who_is_the_Financial_Sponsor: hasSponsor ? (sponsorMap[tFin.sponsorType] || "") : "",
+        What_is_the_financial_sponsor_s_current_occupation: hasSponsor ? (sponsorOccupMap[tFin.sponsorOccup] || "") : "",
+        What_type_of_business_does_the_financial_sponsor_own: (hasSponsor && tFin.sponsorOccup === "business") ? (sponsorBizTypeMap[tFin.sponsorBizType] || "") : "",
         How_much_liquid_funds_available_to_you_to_support_your_trip: fundsRangeMap[tFin.fundsRange] || "",
 
         // Occupation

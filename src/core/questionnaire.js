@@ -94,7 +94,7 @@ export function getPortalUserFamilyId() {
 const UNIT_SHARED_KEYS = [
   "applyingCountries","purpose","purposeOther","functionType","maritalStatus",
   "arrangements","travelDates","inviter","inviterRelation","inviterStatus",
-  "invitationLetter","multiAnswers",
+  "invitationLetter","inviterOccup","multiAnswers",
 ];
 
 function qSaveUnitSharedData(familyId) {
@@ -836,12 +836,14 @@ function buildAnswersHtmlFromQState(unit, unitName) {
     grandson:"Grandson", granddaughter:"Granddaughter", husband:"Husband", wife:"Wife", grandparents:"Grandparents"
   };
   const inviterRelationMap = { direct:"Directly related to me", spouse:"Related to my spouse" };
-  const inviterStatusMap  = { citizen:"Citizen", pr:"Permanent Resident", work:"Work Visa Holder", student:"Student Visa Holder" };
+  const inviterStatusMap  = { citizen:"Citizen", pr:"Permanent Resident", work:"Work Visa Holder", student:"Student Visa Holder", dependent:"Dependent Visa Holder" };
+  const inviterOccupMap   = { employed:"Employed (Job)", business:"Business Owner / Self-Employed" };
   const fundingMap = { self:"Self-funded", inviter:"My inviter will fund", sponsor:"Sponsor / Third party will pay" };
   const sponsorMap = {
     parent:"Parent (Father / Mother)", spouse:"Spouse (Husband / Wife)", sibling:"Sibling (Brother / Sister)",
     extended:"Extended Relative (Uncle, Aunt, Cousin)", employer:"Current Employer", event:"Event Organizers"
   };
+  const sponsorOccupMap = { employed:"Employed (Job)", business:"Business Owner / Self-Employed", retired:"Retired", homemaker:"Homemaker", other:"Other" };
   const fundsRangeMap = { "4-7l":"4–7 Lakh INR", "7-10l":"7–10 Lakh INR", "10-15l":"10–15 Lakh INR", "15-20l":"15–20 Lakh INR", "20l-plus":"20 Lakh+ INR" };
   const occMapPrimary = {
     "occ-employed":"Employed (Job)", "occ-freelancer":"Self-Employed (Freelancer)", "occ-business":"Business Owner",
@@ -879,7 +881,7 @@ function buildAnswersHtmlFromQState(unit, unitName) {
   // Derived values
   const purposeKeys    = Array.isArray(q.purpose) ? q.purpose : [];
   const hasFamilyPurp  = purposeKeys.includes("family");
-  const hasInviterPurp = purposeKeys.some(p => ["family","friend","family-func","convocation","business"].includes(p));
+  const hasInviterPurp = purposeKeys.some(p => ["family","friend","family-func","convocation"].includes(p));
   const fundingKeys    = Array.isArray(fin.funding) ? fin.funding : (fin.funding ? [fin.funding] : []);
   const hasSponsor     = fundingKeys.includes("sponsor");
   const isBusinessOwner = Boolean(tFinM["occ-business"]);
@@ -938,12 +940,14 @@ function buildAnswersHtmlFromQState(unit, unitName) {
     row("Inviter related via", hasFamilyPurp ? (inviterRelationMap[q.inviterRelation] || "") : ""),
     row("Type of function / event", purposeKeys.includes("family-func") ? (functionTypeMap[q.functionType] || "") : ""),
     row("Inviter's immigration status", hasInviterPurp ? (inviterStatusMap[q.inviterStatus] || "") : ""),
+    row("Inviter's current occupation", hasInviterPurp ? (inviterOccupMap[q.inviterOccup] || "") : ""),
     row("Invitation letter available?", hasInviterPurp ? yn(q.invitationLetter) : ""),
   ]);
 
   const s3 = section("💰", "Finances", "#fefce8", [
     row("How will you fund the trip?", mapKeys(fundingKeys, fundingMap)),
     row("Financial sponsor", hasSponsor ? (sponsorMap[fin.sponsorType] || "") : ""),
+    row("Sponsor's occupation", hasSponsor ? (sponsorOccupMap[fin.sponsorOccup] || "") : ""),
     row("Liquid funds available", fundsRangeMap[fin.fundsRange] || ""),
   ]);
 
@@ -1375,7 +1379,7 @@ export function qResetLink(familyId) {
   : [];
 
 const hasInviterPurpose = selectedPurposes.some((purpose) =>
-  ["family", "friend", "family-func", "convocation", "business"].includes(purpose)
+  ["family", "friend", "family-func", "convocation"].includes(purpose)
 );
 
 const needsFamilyInviterPerson =
@@ -1729,6 +1733,7 @@ if (isChildTraveller) {
                 ${qOptR("inviterStatus","pr","Permanent Resident (PR)","Holds a PR card, ILR, or equivalent")}
                 ${qOptR("inviterStatus","work","Work Visa Holder","Valid work permit or work visa")}
                 ${qOptR("inviterStatus","student","Student Visa Holder","Valid study permit or student visa")}
+                ${qOptR("inviterStatus","dependent","Dependent Visa Holder","Holds a dependent / family visa")}
               </div>
             </div>
 
@@ -1741,6 +1746,14 @@ if (isChildTraveller) {
               </div>
               <div class="q-dep ${applicationData.questionnaire.invitationLetter === "will-get" ? "show":""}" id="dep-inv-letter">
                 <div class="qn qn-teal">&#x1F4CB; A standard invitation letter template will be included in your document checklist.</div>
+              </div>
+            </div>
+
+            <div class="q-blk">
+              <div class="q-lbl">What is your inviter's current occupation? <span class="q-req">Required</span></div>
+              <div class="q-opts c2">
+                ${qOptR("inviterOccup","employed","Employed (Job)","Working for an employer")}
+                ${qOptR("inviterOccup","business","Business Owner / Self-Employed","Runs own business or freelances")}
               </div>
             </div>
           </div>
@@ -1802,6 +1815,29 @@ const finFundingBlocks = primaryFinanceTravellers.map(t => {
           ${qFinOptR(t.id,"sponsorType","extended","Extended Relative (Uncle, Aunt, Cousin)","")}
           ${qFinOptR(t.id,"sponsorType","employer","Current Employer","")}
           ${qFinOptR(t.id,"sponsorType","event","Event Organizers","")}
+        </div>
+        <div class="q-sub" style="margin-top:12px">What is the financial sponsor's current occupation? <span class="q-req">Required</span></div>
+        <div class="q-opts c2">
+          ${qFinOptR(t.id,"sponsorOccup","employed","Employed (Job)","")}
+          ${qFinOptR(t.id,"sponsorOccup","business","Business Owner / Self-Employed","")}
+          ${qFinOptR(t.id,"sponsorOccup","retired","Retired","")}
+          ${qFinOptR(t.id,"sponsorOccup","homemaker","Homemaker","")}
+          ${qFinOptR(t.id,"sponsorOccup","other","Other","")}
+        </div>
+        <div class="q-dep ${fin.sponsorOccup==="business"?"show":""}" id="dep-${t.id}-sponsor-biz">
+          <div class="q-sub">What type of business does the financial sponsor own? <span class="q-req">Required</span></div>
+          <div class="q-opts">
+            ${qFinOptR(t.id,"sponsorBizType","sole","Sole Proprietorship","")}
+            ${qFinOptR(t.id,"sponsorBizType","partnership","Partnership","")}
+            ${qFinOptR(t.id,"sponsorBizType","pvtltd","Private Limited / LLP","")}
+          </div>
+        </div>
+        <div class="q-sub" style="margin-top:12px">What liquid investments does the financial sponsor hold? <span style="font-size:12px;font-weight:400;color:var(--muted)">(select all that apply)</span></div>
+        <div class="q-opts c2">
+          ${qFinOptM(t.id,"sinv-savings","Savings Account")}
+          ${qFinOptM(t.id,"sinv-fd","Fixed Deposit / RD")}
+          ${qFinOptM(t.id,"sinv-mf","Mutual Funds / Shares / Demat")}
+          ${qFinOptM(t.id,"sinv-other","Other Liquid Savings")}
         </div>
       </div>
     </div>
@@ -2264,6 +2300,26 @@ const finAssetBlocks = primaryFinanceTravellers.map(t => {
       const lastSectionButton = hasMoreTravellers
         ? `<button class="btn-qnext submit-q" onclick="qAdvanceTraveller()">&#x2713; Submit my profile &#x2192;</button>`
         : `<button class="btn-qnext submit-q" onclick="qSubmitFinal()">&#x2713; Submit my profile &#x2192;</button>`;
+
+      // Consent checkbox — only for link-fills in corporate/friends multi-unit apps
+      const _consentAppType = (applicationData.deal.applicationType || "").toLowerCase();
+      const _consentNeedsCheckbox = (_consentAppType === "corporate" || _consentAppType === "friends")
+        && _isMultiUnit
+        && ((_activeUnit?.travellers[0] || {}).qFillMode || "owner") === "link";
+      const _consentChecked = !!((applicationData.questionnaire.unitConsents || {})[familyId]);
+      const _consentBlock = _consentNeedsCheckbox ? `
+        <div style="margin-top:16px;padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+            <input type="checkbox" id="q-consent-cb" ${_consentChecked ? "checked" : ""}
+              onchange="qToggleConsent(this)"
+              style="width:16px;height:16px;margin-top:2px;flex-shrink:0;accent-color:var(--teal)">
+            <span style="font-size:13px;line-height:1.5">
+              <strong>I consent to data sharing</strong><br>
+              I agree that my questionnaire answers and uploaded documents may be shared with the case coordinator handling my application.
+            </span>
+          </label>
+        </div>` : "";
+
       const sec6 = `<div class="q-page ${curId==="sec-history"?"active":""}" id="sec-history">
         <div class="q-sec-card">
           <div class="q-sec-hd"><div class="q-sec-hd-row">
@@ -2277,6 +2333,7 @@ const finAssetBlocks = primaryFinanceTravellers.map(t => {
           <div class="q-sec-body">
             <div class="qn qn-blue">&#x1F3C6; Every country anyone in your group has previously visited builds credibility. Even one prior visa significantly strengthens the application.</div>
             ${histBlocks}
+            ${_consentBlock}
           </div>
         </div>
         <div class="q-sec-nav">
@@ -2413,6 +2470,10 @@ markAutoSavePending();
       if (key === "funding") {
         const dep = document.getElementById(`dep-${travId}-sponsor`);
         if (dep) dep.classList.toggle("show", val === "sponsor");
+      }
+      if (key === "sponsorOccup") {
+        const bizDep = document.getElementById(`dep-${travId}-sponsor-biz`);
+        if (bizDep) bizDep.classList.toggle("show", val === "business");
       }
       markAutoSavePending();
     }
@@ -2724,6 +2785,15 @@ markAutoSavePending();
       window.scrollTo(0, 0);
     }
 
+    function qToggleConsent(el) {
+      const _units = deriveQuestionnaireUnits();
+      const _activeUnit2 = _units[qState.activeUnitIndex] || _units[0];
+      const _fid = (_activeUnit2 && _activeUnit2.familyId) || "family-1";
+      if (!applicationData.questionnaire.unitConsents) applicationData.questionnaire.unitConsents = {};
+      applicationData.questionnaire.unitConsents[_fid] = el.checked;
+      markAutoSavePending();
+    }
+
     function qSubmitFinal() {
       if (!qState.completedSections.includes("sec-history")) qState.completedSections.push("sec-history");
       applicationData.questionnaire.countriesText = applicationData.questionnaire.applyingCountries || applicationData.deal.destination || "";
@@ -2731,6 +2801,16 @@ markAutoSavePending();
       const units = deriveQuestionnaireUnits();
       const activeUnit = units[qState.activeUnitIndex] || units[0];
       const familyId = (activeUnit && activeUnit.familyId) || "family-1";
+
+      // For link-fills in corporate/friends multi-unit apps, consent is required
+      const _subAppType = (applicationData.deal.applicationType || "").toLowerCase();
+      if ((_subAppType === "corporate" || _subAppType === "friends") && units.length > 1) {
+        const _fillMode = (activeUnit?.travellers[0] || {}).qFillMode || "owner";
+        if (_fillMode === "link" && !((applicationData.questionnaire.unitConsents || {})[familyId])) {
+          toast("Please tick the consent checkbox before submitting your questionnaire.");
+          return;
+        }
+      }
 
       if (activeUnit) qSaveUnitSharedData(familyId);
 
@@ -2890,10 +2970,11 @@ markAutoSavePending();
       }
 
       if (sectionId === "sec-inviter") {
-        const inviterPurpose = purposeArr.some(purpose => ["family", "friend", "family-func", "convocation", "business"].includes(purpose));
+        const inviterPurpose = purposeArr.some(purpose => ["family", "friend", "family-func", "convocation"].includes(purpose));
         if (!inviterPurpose) return "";
         if (purposeArr.includes("family") && qIsBlank(q.inviter)) return "Who is inviting you is mandatory for a family visit.";
         if (qIsBlank(q.inviterStatus)) return "Inviter immigration status is mandatory for the selected purpose.";
+        if (qIsBlank(q.inviterOccup)) return "Inviter's current occupation is mandatory for the selected purpose.";
         if (qIsBlank(q.invitationLetter)) return "Invitation letter answer is mandatory for the selected purpose.";
         if (purposeArr.includes("family") && q.maritalStatus === "married" && qIsBlank(q.inviterRelation)) return "Please indicate whether the family inviter is related directly or through your spouse.";
         return "";
@@ -2904,6 +2985,8 @@ markAutoSavePending();
         const selectedFunding = Array.isArray(primaryFin.funding) ? primaryFin.funding : (primaryFin.funding ? [primaryFin.funding] : []);
         if (!selectedFunding.length) return "Trip funding is mandatory.";
         if (selectedFunding.includes("sponsor") && qIsBlank(primaryFin.sponsorType)) return "Financial sponsor is mandatory.";
+        if (selectedFunding.includes("sponsor") && qIsBlank(primaryFin.sponsorOccup)) return "Financial sponsor's current occupation is mandatory.";
+        if (selectedFunding.includes("sponsor") && primaryFin.sponsorOccup === "business" && qIsBlank(primaryFin.sponsorBizType)) return "Financial sponsor's business type is mandatory.";
         if (qIsBlank(primaryFin.fundsRange)) return "Available liquid funds is mandatory.";
         return "";
       }
@@ -2998,7 +3081,7 @@ export {
   qState, isQuestionnaireChild, renderQuestionnaireHTML, validateQuestionnaireForCreator,
   qSelOpt, qTogOpt, qTogMulti, qHandleMultiDep, qSetField, qSetTravelDate,
   qFinSel, qFinTogFunding, qFinTogM, qFinSetField, qTieTogM, qChiSel, qHistSel,
-  qHistSetField, qHandleDep, qGoNext, qGoPrev, qSubmitFinal, qAdvanceTraveller, qIsBlank,
+  qHistSetField, qHandleDep, qGoNext, qGoPrev, qToggleConsent, qSubmitFinal, qAdvanceTraveller, qIsBlank,
   qHasAnySelected, qQuestionnaireCountries, qIsCanadaSelected, qFirstTravelDate, qChildTravellers,
   qQuestionnaireSectionOrder, validateQuestionnaireSection, showQuestionnaireValidationSection,
 };
