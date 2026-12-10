@@ -1197,7 +1197,7 @@ const CIF_UK_SECTIONS = [
         const rows = cifSubformRows(travId, section);
         return rows.length > 0 ? 100 : 0;
       }
-      const visibleFields = section.fields.filter(def => cifShowIfMet(travId, def[6]));
+      const visibleFields = section.fields.filter(def => cifShowIfMet(travId, def[6]) && def[3] !== "note");
       const filled = visibleFields.filter(([, form, key]) => {
         const v = getByPath(applicationData, cifPath(travId, form, key));
         return v !== undefined && v !== null && v !== "";
@@ -1417,16 +1417,14 @@ const ukTravelDates = ukTravelDatesEntry
   ? ukTravelDatesEntry[1]
   : null;
 
-if (ukTravelDates) {
-  setIfEmpty(
-    cifPath(travId, "f1", "Date_you_plan_to_arrive_in_the_UK"),
-    ukTravelDates.entry
-  );
+const ukArrival = ukTravelDates?.entry || applicationData.deal?.travelDateFrom || "";
+const ukDeparture = ukTravelDates?.exit  || applicationData.deal?.travelDateTo   || "";
 
-  setIfEmpty(
-    cifPath(travId, "f1", "Date_you_plan_to_leave_the_UK"),
-    ukTravelDates.exit
-  );
+if (ukArrival) {
+  setIfEmpty(cifPath(travId, "f1", "Date_you_plan_to_arrive_in_the_UK"), ukArrival);
+}
+if (ukDeparture) {
+  setIfEmpty(cifPath(travId, "f1", "Date_you_plan_to_leave_the_UK"), ukDeparture);
 }
       const finance = (q.finance || {})[travId];
       if (finance) {
@@ -4258,6 +4256,14 @@ async function completeCIF() {
           }
           if (ftype === "date") v = toZohoDateCIF(v);
           if (ftype === "number") { const n = Number(v); if (isNaN(n)) return; v = n; }
+          if (ftype === "phone" && v) {
+            // Creator PHONE_NUMBER (type 27) requires international format.
+            // Plain 10-digit Indian mobiles (6-9 prefix) get +91 prepended.
+            const digits = String(v).replace(/\D/g, "");
+            if (!String(v).trim().startsWith("+") && digits.length === 10 && /^[6-9]/.test(digits)) {
+              v = `+91${digits}`;
+            }
+          }
           if (ftype === "address") {
             const addr = data[key] || {};
             v = addr; // address composite already stored as nested object via dot-paths
