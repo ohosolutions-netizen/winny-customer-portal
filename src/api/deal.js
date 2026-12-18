@@ -114,6 +114,7 @@ let zPayInstance = null;
         if (validators.phone(applicationData.customer.mobile)) return fail(`Customer mobile: ${validators.phone(applicationData.customer.mobile)}`);
         if (!isDealSaved()) return fail("Save the Deal first.");
         if (!applicationData.deal.travellers.every((t) => t.firstName && t.lastName)) return fail("Complete first and last name for every traveller.");
+        if (applicationData.deal.travellers.some((t) => !t.type || t.type === "Additional Traveller")) return fail("Select the relation / role for every traveller.");
         if (!applicationData.deal.travellers.every((t) => String(t.dob || "").trim())) return fail("Enter the date of birth for every traveller.");
         const invalidTravellerBirthDate = applicationData.deal.travellers.find((t) => validators.birthDate(t.dob));
         if (invalidTravellerBirthDate) return fail(`Every traveller needs a valid date of birth from 1900 that is earlier than today. ${validators.birthDate(invalidTravellerBirthDate.dob)}`);

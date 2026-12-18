@@ -118,10 +118,13 @@ export default function TravellerList() {
                   <div className="field" data-field={`deal.travellers.${index}.type`}>
                     <label>Relation / Role</label>
                     <select
-                      value={traveller.type || ""}
+                      value={typeOptions.includes(traveller.type) ? traveller.type : ""}
                       onChange={(e) => setTravellerType(traveller.id, e.target.value)}
                       disabled={appType === "individual"}
                     >
+                      {!typeOptions.includes(traveller.type) && (
+                        <option value="" disabled>Select relation…</option>
+                      )}
                       {typeOptions.map((o) => (
                         <option value={o} key={o}>{o}</option>
                       ))}

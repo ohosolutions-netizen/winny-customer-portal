@@ -102,10 +102,9 @@ const requestEmail = isPortalReadRequest
                 traveller,
                 applicationData.deal.travellers
               ),
-              Traveller_Relation: deriveTravellerRelationship(
-                traveller,
-                applicationData.deal.travellers
-              )
+              Traveller_Relation:
+                deriveTravellerRelationship(traveller, applicationData.deal.travellers) ||
+                (["Friend", "Colleague"].includes(traveller.type) ? "Other" : "")
             };
           }),
           // Include CRM Product IDs for each selected service
