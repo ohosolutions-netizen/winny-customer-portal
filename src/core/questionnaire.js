@@ -2315,7 +2315,7 @@ const finAssetBlocks = primaryFinanceTravellers.map(t => {
       const _consentNeedsCheckbox = (_consentAppType === "corporate" || _consentAppType === "friends")
         && _isMultiUnit
         && ((_activeUnit?.travellers[0] || {}).qFillMode || "owner") === "link";
-      const _consentChecked = !!((applicationData.questionnaire.unitConsents || {})[familyId]);
+      const _consentChecked = !!((applicationData.questionnaire.unitConsents || {})[(_activeUnit && _activeUnit.familyId) || "family-1"]);
       const _consentBlock = _consentNeedsCheckbox ? `
         <div style="margin-top:16px;padding:14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">
           <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
