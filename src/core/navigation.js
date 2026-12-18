@@ -26,7 +26,9 @@ export function showDashboard() {
 
 export function showWizard() {
   state.activeView = "wizard";
-  showStep(applicationData.currentStep || 1);
+  let step = applicationData.currentStep || 1;
+  while (step > 1 && isStepLocked(step)) step--;
+  showStep(step);
 }
 
 export function goToDashboard() {

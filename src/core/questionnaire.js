@@ -236,7 +236,10 @@ function renderUnitOverviewHTML(units) {
 
   const rows = units.map((u) => {
     const done = qState.unitCompletions[u.familyId];
-    const unitFillMode = u.travellers[0]?.qFillMode || "owner";
+    const linkTrav = u.travellers.find((t) => t.qToken) || u.primaryTraveller;
+    const unitFillMode = u.travellers.some((t) => t.qFillMode === "link" && t.qToken)
+      ? "link"
+      : (u.travellers[0]?.qFillMode || "owner");
 
     const memberNames = u.travellers
       .map((t) => `${t.firstName || ""} ${t.lastName || ""}`.trim())
@@ -244,7 +247,7 @@ function renderUnitOverviewHTML(units) {
       .join(", ");
 
     // Per-unit link state (read from first traveller in unit)
-    const unitToken    = u.travellers[0]?.qToken || "";
+    const unitToken    = linkTrav?.qToken || "";
     const unitLinkSent = u.travellers.some((t) => t.qLinkSent);
     const fid = escapeHtml(u.familyId);
 
@@ -306,7 +309,7 @@ function renderUnitOverviewHTML(units) {
             const fillLabel = isAdult ? "&#x270F;&#xFE0F; I fill it" : "&#x270F;&#xFE0F; Fill on behalf of child";
             const sendBtn = (!isTravDone && isAdult)
               ? `<button class="btn ghost" type="button" style="font-size:12px;padding:3px 10px;white-space:nowrap"
-                   onclick="qSendLinkToTraveller('${fid}','${t.id}')"
+                   onclick="qSendLinkToTraveller('${fid}','${escapeHtml(t.id || "")}',${travIdx})"
                  >${tLinkSent ? "&#x21A9; Resend link" : "&#x1F517; Send link to traveller"}</button>`
               : "";
             const actionArea = isTravDone
@@ -335,8 +338,8 @@ function renderUnitOverviewHTML(units) {
         // Token is generated immediately by qSendLinkToTraveller — this state is transient
         linkSection = "";
       } else if (!unitLinkSent) {
-        const linkUrl = escapeHtml(qBuildLink(unitToken, u.primaryTraveller));
-        const tEmail = escapeHtml(u.primaryTraveller?.email || "");
+        const linkUrl = escapeHtml(qBuildLink(unitToken, linkTrav));
+        const tEmail = escapeHtml(linkTrav?.email || "");
         linkSection = `
           <div style="margin-top:10px;padding:12px 14px;background:#f8fafc;border:1.5px dashed #60a5fa;border-radius:8px">
             <div style="font-size:13px;font-weight:600;margin-bottom:6px;color:#1e40af">&#x1F517; Private link ready — share it with the traveller</div>
@@ -353,8 +356,8 @@ function renderUnitOverviewHTML(units) {
             ${tEmail ? `<div style="font-size:11px;color:var(--muted);margin-top:8px">Will send to: <strong>${tEmail}</strong></div>` : `<div style="font-size:11px;color:var(--muted);margin-top:8px">Copy and send this link via WhatsApp, email, or SMS.</div>`}
           </div>`;
       } else {
-        const linkUrl = escapeHtml(qBuildLink(unitToken, u.primaryTraveller));
-        const tEmail = escapeHtml(u.primaryTraveller?.email || "");
+        const linkUrl = escapeHtml(qBuildLink(unitToken, linkTrav));
+        const tEmail = escapeHtml(linkTrav?.email || "");
         linkSection = `
           <div style="margin-top:10px;padding:12px 14px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:8px">
             <div style="font-size:13px;font-weight:600;margin-bottom:4px;color:#92400e">&#x23F3; Waiting for traveller to complete their questionnaire</div>
@@ -733,26 +736,32 @@ export function qSetUnitFillMode(familyId, mode) {
   rerenderQuestionnaire();
 }
 
-export async function qSendLinkToTraveller(familyId, travellerId) {
+export async function qSendLinkToTraveller(familyId, travellerId, travIdx) {
   const travellers = applicationData.deal.travellers || [];
-  // If a specific travellerId is given, only process that traveller; otherwise all in family
-  travellers.forEach((t) => {
-    if ((t.familyId || "family-1") === familyId) {
-      if (!travellerId || t.id === travellerId) {
-        t.qFillMode = "link";
-        t.qToken = qGenToken();  // unique per traveller
-        t.qLinkSent = false;
-        delete t.qCreatorRecordId;
-      }
+  const members = travellers.filter((t) => (t.familyId || "family-1") === familyId);
+  // Resolve the targeted traveller by id, falling back to position in the family
+  // (CRM-loaded travellers can lack an id).
+  const hasTarget = !!travellerId || Number.isInteger(travIdx);
+  const target = hasTarget
+    ? (travellerId ? members.find((t) => t.id === travellerId) : null) || members[travIdx]
+    : null;
+  if (hasTarget && !target) { toast("Could not find this traveller.", "error"); return; }
+  members.forEach((t) => {
+    if (!target || t === target) {
+      t.qFillMode = "link";
+      t.qToken = qGenToken();  // unique per traveller
+      t.qLinkSent = false;
+      delete t.qCreatorRecordId;
     }
   });
   markAutoSavePending();
   rerenderQuestionnaire();
   // Auto-send email — only to the specific traveller if one was targeted
-  if (travellerId) {
-    const target = travellers.find(t => t.id === travellerId);
-    if (target && target.email) {
-      await qEmailLink(familyId, travellerId);
+  if (target) {
+    if (target.email) {
+      await qEmailLink(familyId, target);
+    } else {
+      toast("No email on file — copy the link shown below and send it manually.", "info");
     }
   } else {
     const familyMembers = travellers.filter(
@@ -1253,7 +1262,7 @@ export async function qEmailLink(familyId, travellerId) {
   // If travellerId is given, send only to that specific traveller.
   const recipients = (applicationData.deal.travellers || []).filter(
     (t) => (t.familyId || "family-1") === familyId && t.qToken && t.email
-          && (!travellerId || t.id === travellerId)
+          && (!travellerId || t === travellerId || t.id === travellerId)
   );
   if (!recipients.length) {
     toast("No email address found for this traveller.", "error");

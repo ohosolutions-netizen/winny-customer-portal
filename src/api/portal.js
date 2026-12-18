@@ -1652,7 +1652,7 @@ if (!applicationData.currentStep || applicationData.currentStep <= 1) {
     applicationData.currentStep = 4;
     applicationData.stepStatus.questionnaireCompleted = true;
   } else if (/case question|questionnaire/i.test(crmStage) || isFullyPaidStatus(applicationData.payment.status)) {
-    applicationData.currentStep = 3;
+    applicationData.currentStep = 2;
   }
 }
     }
