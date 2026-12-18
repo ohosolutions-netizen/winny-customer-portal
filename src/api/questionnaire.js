@@ -317,7 +317,7 @@ async function saveQuestionnaire(familyId, travellerIndex) {
           ({ sponsor:"Some one else will pay for me (sponsor or 3rd party)", inviter:"My Inviter", self:"Self-funded" })[v]
         ).filter(Boolean),
         Who_is_the_Financial_Sponsor: hasSponsor ? (sponsorMap[tFin.sponsorType] || "") : "",
-        What_is_your_financial_sponsor_s_current_occupation: hasSponsor ? (sponsorOccupMap[tFin.sponsorOccup] || "") : "",
+        What_is_your_financial_sponsor_s_current_occupation: (hasSponsor && sponsorOccupMap[tFin.sponsorOccup]) ? [sponsorOccupMap[tFin.sponsorOccup]] : [],
         What_type_of_business_do_your_financial_sponsor_own: (hasSponsor && tFin.sponsorOccup === "business") ? (sponsorBizTypeMap[tFin.sponsorBizType] || "") : "",
         What_liquid_investments_does_the_financial_sponsor_hold_select_all_that_apply: hasSponsor ? mapMulti(tFinM, sponsorInvestMap) : [],
         How_much_liquid_funds_available_to_you_to_support_your_trip: fundsRangeMap[tFin.fundsRange] || "",
