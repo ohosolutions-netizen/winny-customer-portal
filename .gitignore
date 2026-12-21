@@ -7,3 +7,4 @@ winny-portal-widget.zip
 .env
 .env.local
 .claude
+dist-cif/

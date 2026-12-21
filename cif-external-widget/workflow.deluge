@@ -1,0 +1,181 @@
+// Signs link codes. Lives only in this script: never put it in a widget, the portal or git.
+secret = "__LINK_SECRET__";
+iv = "cifLinkSignIv001";
+if(input.Request_Type == "Send CIF Link")
+{
+	try
+	{
+		traveller = zoho.crm.getRecordById("Traveller_Info",input.CRM_Traveller_ID.toLong(),{"":""},"zohocrm_connection11");
+		email = ifnull(traveller.get("Email"),"").toString().trim();
+		if(email == "")
+		{
+			input.Status = "Failed";
+			input.Error_Message = "This traveller has no email address in CRM";
+		}
+		else
+		{
+			signature = zoho.encryption.aesEncode(secret,input.ID.toString(),iv);
+			link = "https://creatorapp.zohopublic.in/hpatel_winnyedu/hiren-patel/page-perma/CIF_EXTERNAL/s07bJWA6K0wCesUnGrKmDnjbM0gHyDfvQgjDMTVOMe4NY5Cr5jHuDwrq4gedNRhJvuz93edaBvBKzaMDRpVDnU312g640506Ebxu?Cif_Code=" + zoho.encryption.urlEncode(input.ID.toString() + "." + signature);
+			sendmail
+			[
+				from :zoho.adminuserid
+				to :email
+				subject :"Winny Global: please complete your visa information form"
+				message :"Dear " + ifnull(traveller.get("Name"),"Traveller") + ",<br><br>Please review and complete your Customer Information Form:<br><br><a href='" + link + "'>Open my form</a><br><br>The link is personal to you and works for 7 days. Please do not forward it.<br><br>Winny Global"
+			]
+			input.Status = "Success";
+			input.CRM_Response = "sent";
+		}
+	}
+	catch (e)
+	{
+		info e;
+		input.Status = "Failed";
+		input.Error_Message = "The link could not be sent";
+	}
+}
+if(input.Request_Type == "Load CIF Link")
+{
+	try
+	{
+		data = input.Payload.toMap();
+		key = data.get("key").toString();
+		code = data.get("code").toString().replaceAll(" ","+");
+		linkId = code.getPrefix(".");
+		found = false;
+		if(key.length() == 32 && linkId != null && code.getSuffix(".") == zoho.encryption.aesEncode(secret,linkId,iv))
+		{
+			sent = CIF_External_Request[ID == linkId.toLong() && Request_Type == "Send CIF Link" && Status == "Success"];
+			if(sent.count() > 0 && sent.Added_Time.addDay(7) > zoho.currenttime)
+			{
+				input.CRM_Response = zoho.encryption.aesEncode(key,sent.Payload);
+				input.Status = "Success";
+				found = true;
+			}
+		}
+		if(!found)
+		{
+			input.Status = "Failed";
+			input.Error_Message = "This link is not valid or has expired";
+		}
+	}
+	catch (e)
+	{
+		info e;
+		input.Status = "Failed";
+		input.Error_Message = "Something went wrong. Please contact Winny Global.";
+	}
+	// The code and key are no longer needed.
+	input.Payload = "";
+}
+if(input.Request_Type == "Submit CIF Link")
+{
+	try
+	{
+		data = input.Payload.toMap();
+		code = data.get("code").toString().replaceAll(" ","+");
+		linkId = code.getPrefix(".");
+		found = false;
+		if(linkId != null && code.getSuffix(".") == zoho.encryption.aesEncode(secret,linkId,iv))
+		{
+			sent = CIF_External_Request[ID == linkId.toLong() && Request_Type == "Send CIF Link" && Status == "Success"];
+			found = sent.count() > 0 && sent.Added_Time.addDay(7) > zoho.currenttime;
+		}
+		if(!found)
+		{
+			input.Status = "Failed";
+			input.Error_Message = "This link is not valid or has expired";
+		}
+		else
+		{
+			// Who the CIF belongs to comes from the stored link record, never from the browser.
+			meta = sent.Payload.toMap().get("meta").toString().toMap();
+			ids = Map();
+			saved = ifnull(sent.CRM_Response,"").toString();
+			if(saved.startsWith("{"))
+			{
+				ids = saved.toMap();
+			}
+			tags = {"f1","f2","f3"};
+			forms = {"f1":"UK_CIF_1","f2":"UK_CIF_2","f3":"UK_CIF_3"};
+			reports = {"f1":"UK_Customer_Information","f2":"UK_CIF_2_Report","f3":"UK_CIF_3_Report"};
+			problem = "";
+			for each tag in tags
+			{
+				if(problem == "")
+				{
+					record = data.get(tag).toString().toMap();
+					for each other in tags
+					{
+						record.remove(forms.get(other));
+						if(other != tag && ids.get(other) != null)
+						{
+							record.put(forms.get(other),ids.get(other));
+						}
+					}
+					if(tag == "f1")
+					{
+						for each metaKey in meta.keys()
+						{
+							record.put(metaKey,meta.get(metaKey));
+						}
+					}
+					if(ids.get(tag) == null)
+					{
+						resp = zoho.creator.createRecord(zoho.adminuser,zoho.appname,forms.get(tag),record,Map(),"zoho_creator_connection1");
+						info resp;
+						created = resp.get("data");
+						if(created != null && created.toString().toMap().get("ID") != null)
+						{
+							ids.put(tag,created.toString().toMap().get("ID").toString());
+							sent.CRM_Response = ids.toString();
+						}
+						else
+						{
+							problem = forms.get(tag) + ": " + resp.toString();
+						}
+					}
+					else
+					{
+						resp = zoho.creator.updateRecord(zoho.adminuser,zoho.appname,reports.get(tag),ids.get(tag).toString().toLong(),record,Map(),"zoho_creator_connection1");
+						info resp;
+						if(resp.get("code") != 3000)
+						{
+							problem = forms.get(tag) + ": " + resp.toString();
+						}
+					}
+				}
+			}
+			// Cross-link the three records once all of them exist.
+			if(problem == "")
+			{
+				for each tag in tags
+				{
+					links = Map();
+					for each other in tags
+					{
+						if(other != tag)
+						{
+							links.put(forms.get(other),ids.get(other));
+						}
+					}
+					resp = zoho.creator.updateRecord(zoho.adminuser,zoho.appname,reports.get(tag),ids.get(tag).toString().toLong(),links,Map(),"zoho_creator_connection1");
+					info resp;
+				}
+				input.Status = "Success";
+			}
+			else
+			{
+				input.Status = "Failed";
+				input.Error_Message = "Your CIF could not be saved. " + problem;
+			}
+		}
+	}
+	catch (e)
+	{
+		info e;
+		input.Status = "Failed";
+		input.Error_Message = "Your CIF could not be saved. " + e.toString();
+	}
+	input.Payload = "";
+}

@@ -369,7 +369,7 @@ const CIF_UK_SECTIONS = [
     ["Who will bear the expenses?","f1","Expenses_Bearing","multiselect",["Accommodation","Food & meals","Local transport","Flights","Pocket Money","Other"],false,{anyOf:[{key:"Who_is_paying_towards_the_cost_of_your_visit",form:"f1",equals:"Sponsor"},{key:"Who_is_paying_towards_the_cost_of_your_visit",form:"f1",equals:"Both / Combined"},{allOf:[{key:"Who_is_paying_towards_the_cost_of_your_visit",form:"f1",equals:"Inviter"},{not:{key:"Sponsor_Is_Parent",form:"f1",equals:"Yes"}}]}]}],
   ]},
   { id:"tripdetails", title:"Trip Details", icon:"&#x1F4C5;", fields:[
-    ["Purpose of Visit","f1","What_is_the_main_reason_for_your_visit_to_the_UK","select",["To meet Family Member / Relative","To attend family function","Tourism (customized itinerary)","Tourism (Group itinerary)","Business visit (Conference/Seminar/Meeting/Exhibition/Trade Fair/Site Visits/Receiving Training)","To meet Friend","To attend convocation","Transit","Medical Treatment","Other (Please Specify)"],false],
+    ["Purpose of Visit","f1","What_is_the_main_reason_for_your_visit_to_the_UK","select",["To meet Family Member / Relative","To attend family function","Tourism (customized itinerary)","Tourism (Group itinerary)","Business visit (Conference/Seminar/Meeting/Exhibition/Trade Fair/Site Visits/Receiving Training)","To meet Friend","To attend convocation","Transit","Medical Treatment","Other (Please Specify)"],true],
     ["Brief reason for visit","f1","Brief_Reason_for_Visit","text",null,false,null,"e.g. Tourism and sightseeing with family"],
     ["Date you plan to arrive in the UK","f1","Date_you_plan_to_arrive_in_the_UK","date",null,true],
     ["Date you plan to leave the UK","f1","Date_you_plan_to_leave_the_UK","date",null,true],
@@ -802,6 +802,11 @@ const CIF_UK_SECTIONS = [
       const picker = qs(`#cif-role-picker-${travId}`);
       const container = qs(`#cif-roles-${travId}`);
       if (!picker || !container) return;
+      if (state.externalCif) {
+        ROLES_DB[jobTitle] = cifGenerateGenericRoles(jobTitle);
+        cifPopulateRolePicker(travId, ROLES_DB[jobTitle], jobTitle);
+        return;
+      }
       if (!desg || desg.trim() === '') return;
       let roles = [];
       if (ROLES_DB[desg]) {
@@ -1645,16 +1650,7 @@ if (finance) {
             const pct = instance?.type === "uk" ? cifOverallProgress(t.id) : cifGenericProgress(t.id, instance);
             const isActive = t.id === state.activeCifTraveller;
             const saved = cifIsInstanceSaved(t.id, instance?.id);
-            const CIF_PAGE_PERMALINK = "https://creatorapp.zohopublic.in/hpatel_winnyedu/hiren-patel/page-perma/CIF_EXTERNAL/OMBMD4FZTZrHzX1aZajjZC8jjprymVWr0hsVnfQtSgOwXTpVvbssxKBzXXSOhGq9rkthjKCPFbqfGabDjUNkSS4mYjjwWqjCynQh";
-            const _cifTravName = `${t.firstName || ""} ${t.lastName || ""}`.trim();
-            const cifExtUrl = t.crmId && applicationData.deal.crmDealId
-              ? `${CIF_PAGE_PERMALINK}?CRM_Deal_ID=${encodeURIComponent(String(applicationData.deal.crmDealId))}&Traveller_ID=${encodeURIComponent(t.crmId)}&CIF_Type=uk` +
-                `&Trav_Name=${encodeURIComponent(_cifTravName)}` +
-                `&Trav_Email=${encodeURIComponent(t.email || "")}` +
-                `&Trav_DOB=${encodeURIComponent(t.dob || "")}` +
-                `&Trav_Mobile=${encodeURIComponent(t.mobile || "")}` +
-                `&Trav_Passport=${encodeURIComponent(t.passportNumber || "")}`
-              : "";
+            const canSendLink = instance?.type === "uk" && t.crmId && applicationData.deal.crmDealId;
             return `<div class="cifx-mc ${isActive ? "on" : ""}" onclick="cifSwitchTraveller('${t.id}')">
               <div class="cifx-mc-top">
                 <div class="cifx-mc-av ${avClass}">${escapeHtml(initials)}</div>
@@ -1663,9 +1659,9 @@ if (finance) {
               </div>
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${pct}%"></div></div>
               <div class="cifx-mc-pct">${pct}% complete</div>
-              ${cifExtUrl
-                ? `<button type="button" class="btn" style="margin-top:8px;font-size:12px;padding:5px 10px" onclick="event.stopPropagation();cifCopySendLink('${escapeHtml(cifExtUrl)}',event)">&#x1F517; Copy CIF Link</button>`
-                : `<span style="font-size:11px;color:var(--cx-muted);margin-top:6px;display:block">CRM sync needed to generate link</span>`}
+              ${canSendLink
+                ? `<button type="button" class="btn" style="margin-top:8px;font-size:12px;padding:5px 10px" onclick="event.stopPropagation();cifSendLink('${t.id}',this)">&#x2709;&#xFE0F; Send CIF Link</button>`
+                : (instance?.type === "uk" ? `<span style="font-size:11px;color:var(--cx-muted);margin-top:6px;display:block">CRM sync needed to send a link</span>` : "")}
             </div>`;
           }).join("")}
         </div>`;
@@ -3298,7 +3294,7 @@ const traveller = travellers.find(t => t.id === travId);
           <div class="cifx-stack">${fieldsBodyHtml}</div>
           ${categoryNavHtml}${stageNavHtml}
           <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving ? "disabled" : ""}>${state.cifSaving ? "Saving…" : (saved ? "↻ Update this CIF" : "💾 Save this CIF")}</button>
-            <small style="color:var(--cx-muted)">${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}</small></div>
+            <small style="color:var(--cx-muted)">${state.externalCif ? "Your answers are kept on this device until you submit." : `${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}`}</small></div>
         </div></section>`;
     }
 
@@ -3426,10 +3422,9 @@ const traveller = travellers.find(t => t.id === travId);
 
       qs("#stepCIF").innerHTML = `
         <section class="wizard-panel">
-          <div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>Complete a full CIF for each traveller. Save each person separately — one traveller's progress never blocks another's.</p></div></div>
+          <div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>${state.externalCif ? "Please check the pre-filled details, complete the rest and submit." : "Complete a full CIF for each traveller. Save each person separately — one traveller's progress never blocks another's."}</p></div></div>
           <div class="panel-body">
-            ${cifRenderDestinationTabs(instances)}
-            ${cifRenderOverview(instance)}
+            ${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
             <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(travName)}</strong> — ${overallPct}% complete${cifIsInstanceSaved(travId, instance.id) ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}. Switch categories below — every section stays filled in as you move between them.</div>
             <div class="cifx-cattabs">${catTabsHtml}</div>
             <div class="cifx-stack">${sectionsHtml}</div>
@@ -3444,7 +3439,7 @@ const traveller = travellers.find(t => t.id === travId);
             })()}
             <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
   <button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving === travId ? "disabled" : ""}>
-    ${state.cifSaving === travId ? "Saving…" : (cifIsInstanceSaved(travId, instance.id) ? "&#x21BA; Update this traveller's CIF" : "&#x1F4BE; Save this traveller's CIF")}
+    ${state.externalCif ? (state.cifSaving === travId ? "Submitting…" : "Submit my CIF") : state.cifSaving === travId ? "Saving…" : (cifIsInstanceSaved(travId, instance.id) ? "&#x21BA; Update this traveller's CIF" : "&#x1F4BE; Save this traveller's CIF")}
   </button>
   <small style="color:var(--cx-muted)">${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}</small>
 </div>
@@ -3954,6 +3949,16 @@ async function cifSaveTraveller(travId) {
       cifClearValidationHighlights();
       state.cifSaving = travId;
       renderCIF();
+      if (state.externalCif) {
+        try {
+          await state.externalCif.submit(cifUkStagePayloads(travId, instance));
+        } catch (error) {
+          state.cifSaving = null;
+          renderCIF();
+          openModal("Your CIF was not submitted", escapeHtml(error?.message || String(error)));
+        }
+        return;
+      }
       try {
                await saveCIFDataForTraveller(travId, instance.id);
 
@@ -6042,14 +6047,8 @@ if (instance?.type === "schengen") {
       return ids;
     }
 
-    async function saveUKCIFForTraveller(travId, instance) {
-      const context = cifTravellerContext(travId, instance);
-      const existing = cifRecordState(travId, instance.id);
-      const ids = Object.assign({}, existing?.ids || {});
-      const data = cifInstanceData(travId, instance.id);
-      const purposeValue = (data.f1 || {}).What_is_the_main_reason_for_your_visit_to_the_UK || "";
-      const stages = instance.definition.stages;
-      // CIF-2 uses UK Home Office standard categories (different from CIF-1's Winny-specific values)
+    // CIF-2 uses UK Home Office standard categories (different from CIF-1's Winny-specific values)
+    function cifUkPurpose2(travId, instance) {
       const ukVisaCategoryMap = {
         "To meet Family Member / Relative": "Tourism (including visiting family and friends)",
         "To attend family function": "Tourism (including visiting family and friends)",
@@ -6062,10 +6061,27 @@ if (instance?.type === "schengen") {
         "Medical Treatment": "Private medical treatment or organ donation",
         "Other (Please Specify)": "Tourism (including visiting family and friends)"
       };
-      const purposeForCIF2 = ukVisaCategoryMap[purposeValue] || purposeValue;
+      const value = (cifInstanceData(travId, instance.id).f1 || {}).What_is_the_main_reason_for_your_visit_to_the_UK || "";
+      return ukVisaCategoryMap[value] || value;
+    }
+
+    // Form payloads without identity fields or record links: the workflow adds those.
+    function cifUkStagePayloads(travId, instance) {
+      const out = {};
+      instance.definition.stages.forEach((stage) => {
+        const extra = stage.tag === "f2" ? { What_is_the_main_reason_for_your_visit_to_the_UK1: cifUkPurpose2(travId, instance) } : {};
+        out[stage.tag] = cifBuildFormPayload(travId, stage.tag, extra, instance.id);
+      });
+      return out;
+    }
+
+    async function saveUKCIFForTraveller(travId, instance) {
+      const context = cifTravellerContext(travId, instance);
+      const existing = cifRecordState(travId, instance.id);
+      const ids = Object.assign({}, existing?.ids || {});
       const extras = {
         f1:cifCommonPayload("uk", context),
-        f2:{ What_is_the_main_reason_for_your_visit_to_the_UK1:purposeForCIF2 },
+        f2:{ What_is_the_main_reason_for_your_visit_to_the_UK1:cifUkPurpose2(travId, instance) },
         f3:{}
       };
       for (const stage of stages) {
@@ -6237,14 +6253,52 @@ if (instance?.type === "schengen") {
     function removeCountryTag(path, country) { cmsRemove(path, country); }
     function refreshCountryTags() {}
 
-function cifCopySendLink(url) {
-  if (!url) return;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(function() { toast("CIF link copied to clipboard"); }).catch(function() {
-      prompt("Copy this CIF link:", url);
+// Creator emails the link to the address CRM holds for this traveller; the portal never sees the link.
+async function cifSendLink(travId, button) {
+  const traveller = applicationData.deal.travellers.find((item) => item.id === travId);
+  if (!traveller) return;
+  if (!window.ZOHO?.CREATOR?.DATA?.addRecords) { toast("Sending a link only works inside the portal."); return; }
+  if (button) button.disabled = true;
+  try {
+    cifAutofillTraveller(travId);
+    const instance = cifGetInstance(state.activeCifInstance);
+    const data = cifInstanceData(travId, instance.id);
+    const prefill = {
+      name: `${traveller.firstName || ""} ${traveller.lastName || ""}`.trim(),
+      traveller: { firstName: traveller.firstName || "", lastName: traveller.lastName || "", type: traveller.type || "" },
+      country: instance.country,
+      meta: cifCommonPayload("uk", cifTravellerContext(travId, instance)),
+      f1: data.f1 || {}, f2: data.f2 || {}, f3: data.f3 || {}
+    };
+    const res = await ZOHO.CREATOR.DATA.addRecords({
+      app_name: CONFIG.creator.appLinkName,
+      form_name: "CIF_External_Request",
+      payload: { data: {
+        Request_Type: "Send CIF Link", Status: "Pending",
+        CRM_Deal_ID: String(applicationData.deal.crmDealId), CRM_Traveller_ID: String(traveller.crmId),
+        Payload: JSON.stringify(prefill)
+      } }
     });
-  } else {
-    prompt("Copy this CIF link:", url);
+    if (res?.code !== 3000) throw new Error(res?.message || "Creator did not accept the request");
+    const recordId = res.data?.ID || res.data?.id;
+    for (let i = 0; recordId && i < 8; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      let record = null;
+      try {
+        const read = await ZOHO.CREATOR.DATA.getRecordById({
+          app_name: CONFIG.creator.appLinkName, report_name: "CIF_External_Request_Report", id: recordId
+        });
+        record = read?.code === 3000 ? read.data : null;
+      } catch (e) { /* this user may not be able to read the report */ }
+      if (record?.Status === "Success") { toast(`CIF link emailed to ${prefill.name}`); return; }
+      if (record?.Status === "Failed") throw new Error(record.Error_Message || "The link could not be sent");
+    }
+    toast(`CIF link requested for ${prefill.name}. Please confirm the email arrived.`);
+  } catch (err) {
+    console.error("[CIF] send link failed:", err);
+    toast(err?.message || "The link could not be sent");
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -6256,5 +6310,5 @@ export {
   cifAddSubformRow, cifRemoveSubformRow, cifGenericAddRow, cifGenericRemoveRow,
   cifRetryMetadata, cifSaveTraveller, cifValidateUsForm1, cifValidateGeneric,
   saveCIFData, cmsToggle, cmsSelect, cmsRemove, cmsClear, cmsFilter, closeAllCmsDropdowns,
-  cifAISuggestDesignations, cifAddRole, cifRemoveRole, cifCopySendLink
+  cifAISuggestDesignations, cifAddRole, cifRemoveRole, cifSendLink
 };
