@@ -699,7 +699,8 @@ export function qSetCommonField(field, value) {
   if (!applicationData.questionnaire.common) applicationData.questionnaire.common = {};
   applicationData.questionnaire.common[field] = value;
   markAutoSavePending();
-  rerenderQuestionnaire();
+  // No re-render: these are free-text inputs, and rebuilding the page on each
+  // keystroke loses focus and jumps the scroll position.
 }
 
 export function qSubmitCommon() {
