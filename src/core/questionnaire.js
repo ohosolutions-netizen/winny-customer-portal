@@ -1153,7 +1153,7 @@ function qGenToken() {
 }
 
 export function qBuildLink(token, traveller) {
-  const base = "https://creatorapp.zohopublic.in/hpatel_winnyedu/hiren-patel/form-perma/Visitor_Visa_Questionnaire_Sales1/DbxmEeJ6vGRwZ4hPGqgUYSwMqyfJAx5P7tG0rMuhKfrR1FKYFHMgqHjptzwzAqW0OfWyDjZVmhNzEUPw2x73Hb5faQszBmqfJ1m4";
+  const base = "https://creatorapp.zohopublic.in/hpatel_winnyedu/hiren-patel/page-perma/Questionnaire_External/gPOBJRrfKETyNXyOA5wqudJVmbS74xw6HQDzBRGOGxysKEynyCHvByh6EYD9OKyQQeutD4GUtmUDbK9TKkqvM8HFOVbQrdB3UPfP";
   // Use t.name (additional travellers) or fall back to firstName+lastName (primary)
   const travellerName = traveller
     ? (String(traveller.name || traveller.Name || "").trim() ||

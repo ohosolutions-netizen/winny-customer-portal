@@ -635,6 +635,9 @@ async function waitForCreatorApi(maxMs = 8000) {
   return false;
 }
 
+// "Save and Submit later" records are not submissions.
+const isDraftRecord = (r) => String(r?.Draft ?? "").toLowerCase() === "true";
+
 async function checkExternalQuestionnaireSubmission(dealId) {
   if (applicationData.stepStatus.questionnaireCompleted) {
     // Even when the overall flag is set, some travellers may still lack a
@@ -703,6 +706,8 @@ async function checkExternalQuestionnaireSubmission(dealId) {
     console.warn("[Winny] checkExternalQuestionnaireSubmission: Creator query failed:", err);
     return false;
   }
+
+  records = records.filter(r => !isDraftRecord(r));
 
   if (!applicationData.questionnaire.submittedUnits) {
     applicationData.questionnaire.submittedUnits = {};
@@ -966,10 +971,10 @@ async function checkExternalQuestionnaireSubmission(dealId) {
       const tName  = String(t.name || t.Name || "").trim() || tBuilt;
       let rows = [];
       try {
-        if (tCrmId) rows = await creatorQuery(`Primary_Traveller_ID == "${tCrmId}"`);
+        if (tCrmId) rows = (await creatorQuery(`Primary_Traveller_ID == "${tCrmId}"`)).filter(r => !isDraftRecord(r));
       } catch (e) { console.warn(`[Winny] Primary_Traveller_ID lookup failed for ${t.id}:`, e); }
       if (!rows.length && tName && dealId) {
-        try { rows = await creatorQuery(`CRM_ID == "${dealId}" && Client_Name == "${tName}"`); }
+        try { rows = (await creatorQuery(`CRM_ID == "${dealId}" && Client_Name == "${tName}"`)).filter(r => !isDraftRecord(r)); }
         catch (e) { console.warn(`[Winny] Name lookup failed for ${t.id}:`, e); }
       }
       if (rows.length) {
@@ -982,7 +987,9 @@ async function checkExternalQuestionnaireSubmission(dealId) {
     promoteUnitIfAllDone(unit);
   }
 
-  if (changed || !applicationData.stepStatus.anyQuestionnaireSubmitted) {
+  const anyConfirmed = Object.values(applicationData.questionnaire.submittedTravellers || {})
+    .some(m => Object.values(m).some(Boolean));
+  if (anyConfirmed && !applicationData.stepStatus.anyQuestionnaireSubmitted) {
     applicationData.stepStatus.anyQuestionnaireSubmitted = true;
     changed = true;
   }
@@ -1066,6 +1073,7 @@ async function fetchQCreatorRecord(dealId, unitKey) {
     if (!allRecords.length && travCrmId) allRecords = await tryFallback(`Primary_Traveller_ID == "${travCrmId}"`);
   }
 
+  allRecords = allRecords.filter(r => !isDraftRecord(r));
   if (!allRecords.length) return null;
 
   // Find best-matching record (report gives us the ID; then we re-fetch by ID for full fields)

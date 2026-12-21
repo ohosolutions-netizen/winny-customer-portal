@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Visa Questionnaire — Winny Global</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<script>
+  // Capture URL / referrer BEFORE the Zoho SDK hijacks window.location
+  window.__INITIAL_SEARCH__ = window.location.search;
+  window.__REFERRER__       = document.referrer || "";
+  window.__MSG_PARAMS__     = null;
+  window.addEventListener("message", function (e) {
+    try {
+      var d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+      if (d && d.Q_Token) window.__MSG_PARAMS__ = d;
+    } catch (err) { /* not ours */ }
+  }, false);
+</script>
+<script src="https://static.zohocdn.com/creator/widgets/version/2.0/widgetsdk-min.js"></script>
+<style>
+:root{--blue:#0561f4;--teal:#06c9b5;--navy:#1e1841;--ink:#222947;--muted:#79839b;--line:#e7ebf3;--bg:#f6f8fc;--soft-blue:#eef4ff;--red:#d94f68;--shadow:0 14px 42px rgba(30,24,65,.09);--r:14px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:14px/1.55 "DM Sans",system-ui,-apple-system,sans-serif}
+button,input,select,textarea{font:inherit}
+.top-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:11px}
+.wmark{width:42px;height:36px;border-radius:11px;background:linear-gradient(135deg,rgba(5,97,244,.14),rgba(6,201,181,.16)),#fff;border:1px solid #d9e5fb;display:grid;place-items:center;font-size:22px;font-weight:900;color:var(--navy)}
+.brand b{display:block;font-size:17px;color:var(--navy)}
+.brand small{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+.pill{padding:6px 14px;border-radius:99px;background:var(--soft-blue);color:var(--blue);font-size:13px;font-weight:800}
+.page{max-width:820px;margin:0 auto;padding:24px 16px 60px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:24px}
+.steps{display:flex;gap:6px;margin-bottom:16px}
+.steps span{flex:1;height:5px;border-radius:9px;background:var(--line)}
+.steps span.on{background:linear-gradient(135deg,var(--blue),var(--teal))}
+h2{margin:0 0 4px;color:var(--navy);font-size:20px}
+.sub{color:var(--muted);margin:0 0 20px}
+.q{margin-bottom:20px}
+.q>label,.q>.lbl{display:block;font-weight:800;margin-bottom:6px;color:var(--navy)}
+.req{color:var(--red)}
+.q input[type=date],.q select,.q textarea{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.q textarea{min-height:76px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer}
+.chips label.on{border-color:var(--blue);background:var(--soft-blue)}
+.q.bad .chips label,.q.bad select,.q.bad textarea,.q.bad input[type=date]{border-color:var(--red)}
+.err{display:none;color:var(--red);font-size:12.5px;font-weight:700;margin-top:4px}
+.q.bad .err{display:block}
+.consent{display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:10px;background:var(--soft-blue)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:8px}
+.btn{min-height:38px;padding:9px 18px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-weight:800;cursor:pointer}
+.btn:disabled{opacity:.46;cursor:not-allowed}
+.btn.primary{background:linear-gradient(135deg,var(--blue),var(--teal));color:#fff;border-color:transparent}
+.btn.ghost{background:var(--soft-blue);color:var(--blue);border-color:#cddcf5}
+.center{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 20px}
+.center p{color:var(--muted);max-width:420px}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid #dce6f8;border-top-color:var(--teal);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;bottom:24px;right:24px;max-width:320px;padding:10px 18px;border-radius:10px;background:var(--ink);color:#fff;font-weight:800;font-size:13px}
+</style>
+</head>
+<body>
+<div class="top-nav">
+  <div class="brand"><div class="wmark">W</div><div><b>Winny Global</b><small>Visa Questionnaire</small></div></div>
+  <div class="pill" id="pill" hidden></div>
+</div>
+<div class="page" id="app"></div>
+
+<script>
+"use strict";
+// ── Creator objects (see ZOHO_SETUP.md) ──────────────────────────────────
+var APP_NAME    = "hiren-patel";
+var FORM_NAME   = "Questionnaire_External_Request";
+var REPORT_NAME = "Questionnaire_External_Request_Report";
+var FORM_PRIVATE_LINK   = "WHOUFuHyNnZAZA9tAKCjQyNzU2hbTnuPNeCnRe0m864bv9uxdZWMuOeq9mxEd5NgFpZ09DXYxur5wvwCuxWSShsSjmB799BbzUGB";
+var REPORT_PRIVATE_LINK = "ADTQZVnFR6asNAqNMpwZpF1ZBfe0SgOgrNY0k4n8KztJZuyjS8zYRtCpSDpGR1P4Qe8eUfb3CYSs7kV0FRHaR4xCp2C9s8a9BD6S";
+
+// Preview without Creator: serve locally and add &mock=1 to the URL.
+var MOCK = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]mock=1/.test(location.search);
+
+// ── Question schema ──────────────────────────────────────────────────────
+// Keys are the link names of Visitor_Visa_Questionnaire_Sales1; values are its choices.
+function has(k, v) { var a = ans[k]; return Array.isArray(a) ? a.indexOf(v) !== -1 : a === v; }
+function hasAny(k, list) { return list.some(function (v) { return has(k, v); }); }
+
+var P = "What_is_the_purpose_of_your_visit";
+var FUND = "How_will_you_be_funding_your_trip";
+var OCC = "What_is_your_current_occupation";
+var ASSET = "Please_select_the_types_of_immovable_property_you_own_in_India";
+var INVEST = "Please_select_what_kind_of_liquid_investment_you_hold";
+var SPONSOR = "What_is_your_financial_sponsor_s_current_occupation";
+
+var FAMILY = "To meet Family Member / Relative";
+var BUSINESS = "Business visit (Conference/Seminar/Meeting/Exhibition/Trade Fair/Site Visits/Receiving Training)";
+var SPONSORED = "Some one else will pay for me (sponsor or 3rd party)";
+var OTHER = "Other (Please Specify)";
+var YN = ["Yes", "No"];
+var BIZ = ["Sole Proprietorship (Sole owner)", "Partnership", "Public, Private, or an LLP"];
+
+var isChild   = function () { return ctx.travellerType === "Child"; };
+var isAdult   = function () { return !isChild(); };
+var inviting  = function () { return hasAny(P, [FAMILY, "To meet Friend", "To attend family function", "To attend convocation", BUSINESS]); };
+var sponsored = function () { return isAdult() && has(FUND, SPONSORED); };
+
+// t: multi | radio | select | text | date
+var STEPS = [
+  { title: "Your visit", q: [
+    { k: P, t: "multi", req: true, label: "What is the purpose of your visit?", o: [FAMILY, "To meet Friend", "To attend family function", "To attend convocation", "Tourism (customized itinerary)", "Tourism (Group itinerary)", BUSINESS, "Transit", "Medical Treatment", OTHER] },
+    { k: "Please_describe_your_exact_purpose_of_visit", t: "text", req: true, label: "Please describe your exact purpose of visit", show: function () { return has(P, OTHER); } },
+    { k: "Do_you_have_specific_travel_plans_or_a_pre_planned_itinerary", t: "radio", req: true, label: "Do you have specific travel plans or a pre-planned itinerary?", o: YN },
+    { k: "Approx_Travel_Start_Date", t: "date", label: "Approx. travel start date" },
+    { k: "Approx_Travel_End_Date", t: "date", label: "Approx. travel end date" },
+    { k: "Marital_Status", t: "select", req: true, label: "Marital status", show: isAdult, o: ["Single(Never Married)", "Married", "Divorced", "Widowed", "Separated"] }
+  ]},
+  { title: "Inviter details", show: inviting, q: [
+    { k: "Who_is_inviting_you", t: "multi", label: "Who is inviting you?", show: function () { return has(P, FAMILY); }, o: ["Father ", "Mother", "Brother", "Sister", "Son", "Daughter", "Uncle", "Aunt", "Cousin", "Grandson", "Granddaughter", "Husband", "Wife", "Grandparents"] },
+    { k: "Please_indicate_the_type_of_function_you_will_attend", t: "select", req: true, label: "What type of function will you attend?", show: function () { return has(P, "To attend family function"); }, o: ["Wedding", "Engagement", "Reception", "Anniversary", "Birthday", "Housewarming"] },
+    { k: "What_is_the_inviter_s_immigration_status", t: "select", label: "Inviter's immigration status in the destination country", o: ["Citizen", "Permanent Resident", "Work Visa Holder", "Student Visa Holder", "Dependent Visa Holder"] },
+    { k: "What_is_your_inviter_s_current_occupation", t: "radio", label: "Inviter's current occupation", o: ["Employed (Job)", "Business owner / Self-Employed"] },
+    { k: "Do_you_have_or_will_you_have_invitation_letter_for_your_visit", t: "radio", req: function () { return hasAny(P, [FAMILY, "To meet Friend", "To attend family function", "To attend convocation"]); }, label: "Do you have, or will you have, an invitation letter?", o: YN }
+  ]},
+  { title: "Funding", show: isAdult, q: [
+    { k: FUND, t: "multi", req: true, label: "How will you be funding your trip?", o: ["Self-funded", "My Inviter", SPONSORED] },
+    { k: "How_much_liquid_funds_available_to_you_to_support_your_trip", t: "select", req: true, label: "How much liquid funds are available to support your trip?", o: ["4 -7 Lakh INR", "7-10 Lakh INR", "10-15 Lakh INR", "15-20 Lakh INR", "20 Lakh+ INR"] },
+    { k: "Who_is_the_Financial_Sponsor", t: "select", label: "Who is the financial sponsor?", show: sponsored, o: ["Parent (Father / Mother)", "Spouse (Husband / Wife)", "Sibling (Brother / Sister)", "Extended Relative (Uncle,Aunt,Cousin)", "Current Employee", "Event Organizers"] },
+    { k: SPONSOR, t: "multi", label: "Your sponsor's current occupation", show: sponsored, o: ["Employed (Job)", "Self employed (Freelancer)", "Business Owner", "Homemaker", "Retired with pension", "Retired without pension", "Student", "Unemployed", OTHER] },
+    { k: "What_type_of_business_do_your_financial_sponsor_own", t: "radio", label: "What type of business does your sponsor own?", show: function () { return sponsored() && has(SPONSOR, "Business Owner"); }, o: BIZ },
+    { k: "What_liquid_investments_does_the_financial_sponsor_hold_select_all_that_apply", t: "multi", label: "Liquid investments your sponsor holds", show: sponsored, o: ["Savings account", "Fixed Deposit (FD) / Recurring Deposit (RD)", "Mutual Funds / Shares / Demat", "Other liquid savings"] }
+  ]},
+  { title: "Occupation", q: [
+    { k: OCC, t: "multi", req: true, label: "What is your current occupation?", show: isAdult, o: ["Employed (Job)", "Self employed (Freelancer)", "Business Owner", "Homemaker", "Retired with pension", "Retired without pension", "Student", "Unemployed", OTHER] },
+    { k: OCC, t: "multi", label: "What is the child doing currently?", req: true, show: isChild, o: ["Student", "Preschool / Nursery"] },
+    { k: "Please_provide_more_information_about_selection", t: "text", req: true, label: "Please provide more information", show: function () { return has(OCC, OTHER); } },
+    { k: "Do_your_ITRs_from_the_last_two_years_reflect_your_current_occupation", t: "radio", req: true, label: "Do your ITRs from the last two years reflect your current occupation?", show: function () { return isAdult() && hasAny(OCC, ["Employed (Job)", "Self employed (Freelancer)", "Business Owner", "Retired with pension"]); }, o: ["Yes", "No", "Not sure", "I do not file ITR"] },
+    { k: "What_type_of_business_do_you_own", t: "radio", req: true, label: "What type of business do you own?", show: function () { return has(OCC, "Business Owner"); }, o: BIZ }
+  ]},
+  { title: "Assets and ties", show: isAdult, q: [
+    { k: ASSET, t: "multi", req: true, label: "Immovable property you own in India", o: ["House", "Shop", "Office", "Building", "Apartment", "Factory", "Shed", "Warehouse", "Plot", "Land", "None", OTHER] },
+    { k: "Please_provide_which_type_of_other_assets_do_you_own", t: "text", req: true, label: "Which other assets do you own?", show: function () { return has(ASSET, OTHER); } },
+    { k: INVEST, t: "multi", req: true, label: "Liquid investments you hold", o: ["Stock Market", "Bank Savings", "FD (Fix deposits)", "Mutual Funds", "PPF (Public Provident Fund)", "EPF (Employee's Provident Fund)", "Bonds", "Gold", "Postal Certificate/Savings", "I do not have any investments", OTHER] },
+    { k: "Please_provide_which_type_of_other_investments_do_you_have", t: "text", req: true, label: "Which other investments do you have?", show: function () { return has(INVEST, OTHER); } },
+    { k: "Business_Data", t: "multi", req: true, label: "Social, business or community ties in your home country", o: ["Position in Housing society (Chairman/Secretory)", "Holding position in social community (Samaj, Group etc.)", "Holding position in business or trade association", "Holding position in Credit or Co-operative society", "Voluntary position in Hospital, Educational Institute, NGO", "Holding position in religious group, trust or temple", "Holding position in service club like Lions Club, Jaycees, Rotary Club etc.", "Active membership in any of the above", "I don't have any position or membership in any of the above"] }
+  ]},
+  { title: "Travel history", q: [
+    { k: "Own_Travel_History", t: "radio", req: true, label: "Have you ever visited any country other than your country of nationality?", o: YN },
+    { k: "Do_you_currently_hold_valid_USA_Visa", t: "radio", label: "Do you currently hold a valid USA visa?", show: function () { return ctx.countries.indexOf("Canada") !== -1; }, o: YN },
+    { k: "Do_you_have_any_previous_visa_refusals", t: "radio", req: true, label: "Do you have any previous visa refusals?", o: YN },
+    { k: "Own_Entry_Refusal", t: "radio", req: true, label: "Have you ever been refused entry, deported, overstayed a visa or worked without permission in any country?", o: YN },
+    { k: "Provide_details_in_Refused_data", t: "text", req: true, label: "Please provide details of the immigration problem", show: function () { return has("Do_you_have_any_previous_visa_refusals", "Yes") || has("Own_Entry_Refusal", "Yes"); } },
+    { k: "Own_Criminal_Record", t: "radio", req: true, label: "Have you ever had any criminal convictions, driving offences, outstanding proceedings, cautions, penalty notices or court judgments?", o: YN },
+    { k: "Provide_details_in_Criminal_Record", t: "text", req: true, label: "Please provide details of the legal matter", show: function () { return has("Own_Criminal_Record", "Yes"); } }
+  ]}
+];
+
+// ── State ────────────────────────────────────────────────────────────────
+var ctx = { token: "", crmId: "", travellerId: "", name: "", travellerType: "", familyGroup: "", countries: [] };
+var ans = {};
+var consent = false;
+var step = 0;
+var busy = false;
+var app = document.getElementById("app");
+
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function screen(title, text, spinner) {
+  app.innerHTML = '<div class="center">' + (spinner ? '<div class="spin"></div>' : "") + "<h2>" + esc(title) + "</h2><p>" + esc(text) + "</p></div>";
+}
+function toast(msg) {
+  var t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function () { t.remove(); }, 4000);
+}
+
+// ── Rendering ────────────────────────────────────────────────────────────
+function needed(q) { return typeof q.req === "function" ? q.req() : !!q.req; }
+function visibleSteps() { return STEPS.filter(function (s) { return !s.show || s.show(); }); }
+function visibleQs(s) { return s.q.filter(function (q) { return !q.show || q.show(); }); }
+
+function isoDate(v) { // "dd-MMM-yyyy" -> "yyyy-mm-dd"
+  var m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(v || "");
+  if (!m) return v || "";
+  var n = "JanFebMarAprMayJunJulAugSepOctNovDec".indexOf(m[2]) / 3 + 1;
+  return m[3] + "-" + ("0" + n).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+}
+function zohoDate(v) { // "yyyy-mm-dd" -> "dd-MMM-yyyy"
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+  if (!m) return v || "";
+  return m[3] + "-" + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+m[2] - 1] + "-" + m[1];
+}
+
+function control(q, id) {
+  var v = ans[q.k];
+  if (q.t === "multi" || q.t === "radio") {
+    var type = q.t === "multi" ? "checkbox" : "radio";
+    return '<div class="chips">' + q.o.map(function (o) {
+      var on = has(q.k, o);
+      return '<label class="' + (on ? "on" : "") + '"><input type="' + type + '" name="' + q.k + '" value="' + esc(o) + '"' + (on ? " checked" : "") + "> " + esc(o) + "</label>";
+    }).join("") + "</div>";
+  }
+  if (q.t === "select") {
+    return '<select id="' + id + '" name="' + q.k + '"><option value="">-Select-</option>' + q.o.map(function (o) {
+      return '<option value="' + esc(o) + '"' + (v === o ? " selected" : "") + ">" + esc(o) + "</option>";
+    }).join("") + "</select>";
+  }
+  if (q.t === "date") return '<input type="date" id="' + id + '" name="' + q.k + '" value="' + esc(isoDate(v)) + '">';
+  return '<textarea id="' + id + '" name="' + q.k + '">' + esc(v || "") + "</textarea>";
+}
+
+function render() {
+  var steps = visibleSteps();
+  step = Math.min(step, steps.length - 1);
+  var s = steps[step], last = step === steps.length - 1;
+  var html = '<div class="steps">' + steps.map(function (_, i) { return '<span class="' + (i <= step ? "on" : "") + '"></span>'; }).join("") + "</div>";
+  html += '<div class="card"><h2>' + esc(s.title) + '</h2><p class="sub">Step ' + (step + 1) + " of " + steps.length + (ctx.countries.length ? " · " + esc(ctx.countries.join(", ")) : "") + "</p>";
+  html += visibleQs(s).map(function (q, i) {
+    var id = "f" + i;
+    return '<div class="q" data-k="' + q.k + '"><label class="lbl" for="' + id + '">' + esc(q.label) + (needed(q) ? ' <span class="req">*</span>' : "") + "</label>" + control(q, id) + '<div class="err">This answer is needed before you submit.</div></div>';
+  }).join("");
+  if (last) {
+    html += '<div class="q"><label class="consent"><input type="checkbox" id="consent"' + (consent ? " checked" : "") + '><span>I consent to sharing my personal information (CIF, documents, questionnaire answers) with the other members of this group application. <em>Optional.</em></span></label></div>';
+  }
+  html += '<div class="actions"><button class="btn" data-act="back"' + (step === 0 ? " disabled" : "") + '>Back</button><div><button class="btn ghost" data-act="save">Save and submit later</button> ' +
+    (last ? '<button class="btn primary" data-act="submit">Submit</button>' : '<button class="btn primary" data-act="next">Next</button>') + "</div></div></div>";
+  app.innerHTML = html;
+}
+
+app.addEventListener("change", function (e) {
+  var el = e.target;
+  if (el.id === "consent") { consent = el.checked; return; }
+  if (!el.name) return;
+  if (el.type === "checkbox") {
+    var a = Array.isArray(ans[el.name]) ? ans[el.name].slice() : [];
+    var i = a.indexOf(el.value);
+    if (el.checked && i === -1) a.push(el.value);
+    if (!el.checked && i !== -1) a.splice(i, 1);
+    ans[el.name] = a;
+  } else {
+    ans[el.name] = el.type === "date" ? zohoDate(el.value) : el.value;
+  }
+  // Only choices change which questions show; re-rendering on text entry would drop focus.
+  if (el.type === "checkbox" || el.type === "radio" || el.tagName === "SELECT") {
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+  }
+});
+app.addEventListener("input", function (e) {
+  if (e.target.tagName === "TEXTAREA") ans[e.target.name] = e.target.value;
+});
+app.addEventListener("click", function (e) {
+  var act = e.target.getAttribute && e.target.getAttribute("data-act");
+  if (!act || busy) return;
+  if (act === "back") { step--; render(); window.scrollTo(0, 0); }
+  if (act === "next") { step++; render(); window.scrollTo(0, 0); }
+  if (act === "save") send("save");
+  if (act === "submit") submit();
+});
+
+// ── Save / submit ────────────────────────────────────────────────────────
+function isEmpty(v) { return Array.isArray(v) ? v.length === 0 : !String(v || "").trim(); }
+
+function submit() {
+  var steps = visibleSteps();
+  for (var i = 0; i < steps.length; i++) {
+    var missing = visibleQs(steps[i]).filter(function (q) { return needed(q) && isEmpty(ans[q.k]); });
+    if (missing.length) {
+      step = i; render();
+      missing.forEach(function (q) { app.querySelector('.q[data-k="' + q.k + '"]').classList.add("bad"); });
+      app.querySelector(".q.bad").scrollIntoView({ block: "center" });
+      toast("Please answer the highlighted questions.");
+      return;
+    }
+  }
+  send("submit");
+}
+
+// Only answers to questions that are currently visible; hidden ones are sent empty so stale values are cleared.
+function cleanAnswers() {
+  var out = {};
+  STEPS.forEach(function (s) { s.q.forEach(function (q) { if (!(q.k in out)) out[q.k] = q.t === "multi" ? [] : ""; }); });
+  visibleSteps().forEach(function (s) { visibleQs(s).forEach(function (q) { if (ans[q.k] !== undefined) out[q.k] = ans[q.k]; }); });
+  return out;
+}
+
+function send(type) {
+  busy = true;
+  app.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+  call(type, { answers: cleanAnswers(), consent: consent }).then(function (res) {
+    busy = false;
+    if (res.state === "submitted") {
+      screen(type === "submit" ? "Thank you" : "Already submitted",
+        type === "submit" ? "Your questionnaire has been submitted." : "This questionnaire has already been submitted. Please contact Winny Global to make changes.");
+      return;
+    }
+    render();
+    toast("Saved. Open the same link again to finish.");
+  }).catch(function (err) {
+    busy = false;
+    render(); // keeps what was typed
+    toast("Could not " + type + ": " + err.message);
+  });
+}
+
+// ── Creator bridge ───────────────────────────────────────────────────────
+// The request record is readable through a published report, so the script encrypts
+// its reply with a one-time key that travels in Payload (not a report column).
+function newKey() {
+  var abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(32)), function (b) { return abc[b % abc.length]; }).join("");
+}
+// Matches zoho.encryption.aesEncode(key, text): AES-256-CBC, base64 of IV + ciphertext.
+function decrypt(b64, key) {
+  var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(key), "AES-CBC", false, ["decrypt"])
+    .then(function (k) { return crypto.subtle.decrypt({ name: "AES-CBC", iv: bytes.slice(0, 16) }, k, bytes.slice(16)); })
+    .then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); });
+}
+
+function call(type, extra) {
+  if (MOCK) return mockCall(type, extra);
+  var key = newKey();
+  var payload = Object.assign({ key: key }, ctx, extra || {});
+  return ZOHO.CREATOR.PUBLISH.addRecords({
+    app_name: APP_NAME, form_name: FORM_NAME, private_link: FORM_PRIVATE_LINK,
+    payload: { data: { Request_Type: type, Status: "Pending", Payload: JSON.stringify(payload) } }
+  }).then(function (res) {
+    if (res.code !== 3000) throw new Error(res.message || "Creator error " + res.code);
+    return poll(res.data.ID || res.data.id, 15);
+  }).then(function (rec) {
+    if (rec.Status !== "Success") throw new Error(rec.Error_Message || "the server could not process the request");
+    return decrypt(rec.CRM_Response, key);
+  });
+}
+function poll(id, tries) {
+  return new Promise(function (r) { setTimeout(r, 1200); })
+    .then(function () { return ZOHO.CREATOR.PUBLISH.getRecordById({ app_name: APP_NAME, report_name: REPORT_NAME, private_link: REPORT_PRIVATE_LINK, id: id, field_config: "all" }); })
+    .catch(function () { return null; })
+    .then(function (res) {
+      var rec = res && res.code === 3000 ? res.data : null;
+      if (rec && rec.Status && rec.Status !== "Pending") return rec;
+      if (tries <= 1) throw new Error("the server took too long to answer");
+      return poll(id, tries - 1);
+    });
+}
+function mockCall(type, extra) {
+  var k = "q_mock_" + ctx.token;
+  var saved = JSON.parse(localStorage.getItem(k) || "null");
+  if (type !== "load" && !(saved && saved.state === "submitted")) {
+    saved = { state: type === "submit" ? "submitted" : "draft", answers: extra.answers, consent: extra.consent };
+    localStorage.setItem(k, JSON.stringify(saved));
+  }
+  var res = !saved ? { state: "new" } : saved.state === "submitted" ? { state: "submitted" } : saved;
+  return new Promise(function (r) { setTimeout(function () { r(res); }, 300); });
+}
+
+// ── Start ────────────────────────────────────────────────────────────────
+function parseSearch(s) {
+  var p = {};
+  new URLSearchParams(s || "").forEach(function (v, k) { p[k] = v; });
+  return p;
+}
+function urlParams(sdkParams) {
+  var sources = [sdkParams, window.__MSG_PARAMS__, parseSearch(window.__INITIAL_SEARCH__), parseSearch("?" + (window.__REFERRER__.split("?")[1] || ""))];
+  try { sources.push(parseSearch(window.parent.location.search)); } catch (e) { /* cross-origin parent */ }
+  return sources.filter(function (p) { return p && p.Q_Token; })[0] || {};
+}
+
+function start(sdkParams) {
+  var p = urlParams(sdkParams);
+  ctx.token         = p.Q_Token || "";
+  ctx.crmId         = p.CRM_ID || "";
+  ctx.travellerId   = p.Primary_Traveller_ID || "";
+  ctx.name          = p.Client_Name || "";
+  ctx.travellerType = p.Traveller_Type || "";
+  ctx.familyGroup   = p.Family_Group || "";
+  ctx.countries     = String(p.Applying_for_Country1 || "").split(",").map(function (c) { return c.trim(); }).filter(Boolean);
+  if (!ctx.token || !ctx.crmId) return screen("Link not recognised", "Please open the link exactly as it was sent to you, or ask Winny Global for a new one.");
+
+  var pill = document.getElementById("pill");
+  if (ctx.name) { pill.textContent = ctx.name; pill.hidden = false; }
+  screen("Loading your questionnaire", "This takes a few seconds.", true);
+  call("load").then(function (res) {
+    if (res.state === "submitted") return screen("Already submitted", "This questionnaire has already been submitted. Please contact Winny Global to make changes.");
+    ans = res.answers || {};
+    consent = !!res.consent;
+    if (p.Approx_Travel_Start_Date && !ans.Approx_Travel_Start_Date) ans.Approx_Travel_Start_Date = p.Approx_Travel_Start_Date;
+    if (p.Approx_Travel_End_Date && !ans.Approx_Travel_End_Date) ans.Approx_Travel_End_Date = p.Approx_Travel_End_Date;
+    render();
+    if (res.state === "draft") toast("Your saved answers are loaded.");
+  }).catch(function (err) {
+    screen("Could not load your questionnaire", err.message + ". Please refresh the page to try again.");
+  });
+}
+
+(function boot(tries) {
+  if (MOCK) return start({});
+  if (window.ZOHO && ZOHO.CREATOR && ZOHO.CREATOR.PUBLISH && ZOHO.CREATOR.PUBLISH.addRecords) {
+    var q = ZOHO.CREATOR.UTIL && ZOHO.CREATOR.UTIL.getQueryParams;
+    return Promise.resolve().then(function () { return q ? ZOHO.CREATOR.UTIL.getQueryParams() : {}; }).then(start, function () { start({}); });
+  }
+  if (tries > 100) return screen("Could not load", "Please refresh the page to try again.");
+  setTimeout(function () { boot(tries + 1); }, 150);
+})(0);
+</script>
+</body>
+</html>
