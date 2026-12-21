@@ -114,7 +114,7 @@ var STEPS = [
     { k: "Marital_Status", t: "select", req: true, label: "Marital status", show: isAdult, o: ["Single(Never Married)", "Married", "Divorced", "Widowed", "Separated"] }
   ]},
   { title: "Inviter details", show: inviting, q: [
-    { k: "Who_is_inviting_you", t: "multi", label: "Who is inviting you?", show: function () { return has(P, FAMILY); }, o: ["Father ", "Mother", "Brother", "Sister", "Son", "Daughter", "Uncle", "Aunt", "Cousin", "Grandson", "Granddaughter", "Husband", "Wife", "Grandparents"] },
+    { k: "Who_is_inviting_you", t: "multi", label: "Who is inviting you?", show: function () { return has(P, FAMILY); }, o: ["Father", "Mother", "Brother", "Sister", "Son", "Daughter", "Uncle", "Aunt", "Cousin", "Grandson", "Granddaughter", "Husband", "Wife", "Grandparents"] },
     { k: "Please_indicate_the_type_of_function_you_will_attend", t: "select", req: true, label: "What type of function will you attend?", show: function () { return has(P, "To attend family function"); }, o: ["Wedding", "Engagement", "Reception", "Anniversary", "Birthday", "Housewarming"] },
     { k: "What_is_the_inviter_s_immigration_status", t: "select", label: "Inviter's immigration status in the destination country", o: ["Citizen", "Permanent Resident", "Work Visa Holder", "Student Visa Holder", "Dependent Visa Holder"] },
     { k: "What_is_your_inviter_s_current_occupation", t: "radio", label: "Inviter's current occupation", o: ["Employed (Job)", "Business owner / Self-Employed"] },

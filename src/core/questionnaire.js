@@ -1497,7 +1497,7 @@ if (isChildTraveller) {
         if (qState.completedSections.includes(id)) cls = "done";
         else if (i === qState.currentSection) cls = "active";
         else if (i < qState.currentSection) cls = "";
-        return `<div class="qpill ${cls}" id="qpill-${id}">${escapeHtml(sectionLabels[id])}</div>`;
+        return `<div class="qpill ${cls}" id="qpill-${id}" onclick="qJumpSection('${id}')">${escapeHtml(sectionLabels[id])}</div>`;
       }).join("");
 
       // Section 1 — Trip
@@ -2795,6 +2795,15 @@ markAutoSavePending();
       window.scrollTo(0, 0);
     }
 
+    // Section tabs: open any section already reached (locked ones stay closed).
+    function qJumpSection(id) {
+      const pill = document.getElementById(`qpill-${id}`);
+      if (!pill || pill.classList.contains("locked")) return;
+      document.querySelectorAll(".qpill.active").forEach(p => p.classList.remove("active"));
+      if (!pill.classList.contains("done")) pill.classList.add("active");
+      qGoPrev(null, id);
+    }
+
     function qToggleConsent(el) {
       const _units = deriveQuestionnaireUnits();
       const _activeUnit2 = _units[qState.activeUnitIndex] || _units[0];
@@ -3091,7 +3100,7 @@ export {
   qState, isQuestionnaireChild, renderQuestionnaireHTML, validateQuestionnaireForCreator,
   qSelOpt, qTogOpt, qTogMulti, qHandleMultiDep, qSetField, qSetTravelDate,
   qFinSel, qFinTogFunding, qFinTogM, qFinSetField, qTieTogM, qChiSel, qHistSel,
-  qHistSetField, qHandleDep, qGoNext, qGoPrev, qToggleConsent, qSubmitFinal, qAdvanceTraveller, qIsBlank,
+  qHistSetField, qHandleDep, qGoNext, qGoPrev, qJumpSection, qToggleConsent, qSubmitFinal, qAdvanceTraveller, qIsBlank,
   qHasAnySelected, qQuestionnaireCountries, qIsCanadaSelected, qFirstTravelDate, qChildTravellers,
   qQuestionnaireSectionOrder, validateQuestionnaireSection, showQuestionnaireValidationSection,
 };
