@@ -16,7 +16,7 @@ const Q_HANDLERS = [
   // Multi-unit navigation
   "qStartUnit", "qStartTraveller", "qBackToOverview",
   // Part A — common questions
-  "qSetCommonField", "qSubmitCommon", "qGoToCommon",
+  "qSetCommonField", "qSubmitCommon", "qGoToCommon", "qViewCommon",
   // Per-unit fill mode toggle + send-link flow
   "qSetUnitFillMode", "qGenerateLink", "qCopyLink", "qEmailLink", "qResetLink", "qSendLinkToTraveller",
   // View submitted answers

@@ -470,7 +470,7 @@ function renderUnitOverviewHTML(units) {
               : `Fill in the questionnaire for each group below. You can do them in any order.`}</p>
         </div>
         ${isFullyLocked
-          ? `<span class="badge done">Submitted</span>`
+          ? `<div style="display:flex;align-items:center;gap:10px"><button class="btn ghost" type="button" style="padding:6px 14px;font-size:13px" onclick="qViewCommon()">View case details</button><span class="badge done">Submitted</span></div>`
           : `<button class="btn ghost" type="button" style="padding:6px 14px;font-size:13px" onclick="qGoToCommon()">&#x2190; Case details</button>`}
       </div>
       <div class="panel-body">
@@ -728,6 +728,27 @@ export function qSubmitCommon() {
   markAutoSavePending();
   saveDraft(false);
   rerenderQuestionnaire();
+}
+
+// Read-only view of the common (Part A) answers, available once the questionnaire is locked.
+export function qViewCommon() {
+  const c = applicationData.questionnaire.common || {};
+  const deal = applicationData.deal || {};
+  const customer = applicationData.customer || {};
+  const row = (label, value) => `<div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)"><div style="width:190px;flex-shrink:0;color:var(--muted);font-size:13px">${escapeHtml(label)}</div><div style="font-weight:600;font-size:13px;white-space:pre-wrap">${escapeHtml(value || "—")}</div></div>`;
+  const name = `${customer.firstName || ""} ${customer.lastName || ""}`.trim();
+  const dates = deal.travelDateFrom || deal.travelDateTo ? `${deal.travelDateFrom || "??"} → ${deal.travelDateTo || "??"}` : "";
+  const services = (deal.serviceBasket || []).map((x) => x.name).filter(Boolean).join(", ");
+  const isCorporate = String(deal.applicationType || "").toLowerCase() === "corporate";
+  openWideModal("Case details (read-only)", `<div>
+    ${row("Primary applicant", name)}
+    ${row("Application type", deal.applicationType)}
+    ${row("Destination", deal.destination)}
+    ${row("Travel dates", dates)}
+    ${row("Services", services)}
+    ${isCorporate ? row("Company name", c.companyName) + row("GST / Registration number", c.gstNumber) : ""}
+    ${row("Note for consultant", c.consultantNotes)}
+    <p style="color:var(--muted);font-size:12px;margin:12px 0 0">These details are locked because the questionnaire has been submitted. Contact your case officer to make corrections.</p></div>`);
 }
 
 export function qGoToCommon() {
