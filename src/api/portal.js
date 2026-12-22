@@ -943,6 +943,18 @@ if (questionnaireSubmitted) {
     });
   }
 
+  // The server reads Data_Sharing_Consent from every questionnaire record (portal users can't
+  // see link-submitted records themselves), keyed by family group.
+  const serverConsents = questionnaireStatus.consents;
+  if (serverConsents && typeof serverConsents === "object") {
+    if (!applicationData.questionnaire.unitConsents) applicationData.questionnaire.unitConsents = {};
+    Object.keys(serverConsents).forEach(fid => {
+      if (serverConsents[fid] === true || String(serverConsents[fid]).toLowerCase() === "true") {
+        applicationData.questionnaire.unitConsents[fid] = true;
+      }
+    });
+  }
+
   // After all individual traveller markings (from both crmFamilyGroups and submittedClients),
   // promote a family to "done" only when EVERY member's t.id is marked as submitted.
   // This is the single place that sets familyId, preventing premature family completion.
