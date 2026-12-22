@@ -955,6 +955,11 @@ if (questionnaireSubmitted) {
     });
   }
 
+  // Full questionnaire records for consented families, read server-side (not stored in the draft).
+  if (questionnaireStatus.records && typeof questionnaireStatus.records === "object") {
+    window.__winnyServerQRecords = { ...(window.__winnyServerQRecords || {}), ...questionnaireStatus.records };
+  }
+
   // After all individual traveller markings (from both crmFamilyGroups and submittedClients),
   // promote a family to "done" only when EVERY member's t.id is marked as submitted.
   // This is the single place that sets familyId, preventing premature family completion.

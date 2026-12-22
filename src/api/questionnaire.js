@@ -1052,6 +1052,9 @@ async function checkExternalQuestionnaireSubmission(dealId) {
 // the report) so ALL form fields are returned, not just the report's columns.
 async function fetchQCreatorRecord(dealId, unitKey) {
   if (!dealId) return null;
+  // Records the server already read for consented families (portal users can't query link-submitted ones).
+  const serverRec = unitKey && window.__winnyServerQRecords?.[unitKey];
+  if (serverRec && typeof serverRec === "object") return serverRec;
   const reportName = "Visitor_Visa_Questionnaire_Sales_Report1";
   const formName   = CONFIG.creator.formLinkNames.questionnaire;
   let allRecords = [];
