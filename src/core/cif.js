@@ -138,6 +138,16 @@ function cifNormalizeCountry(country) {
         // Migrate existing UK save IDs without treating them as another country's CIF.
         const legacySaveKey = String(traveller.crmId || traveller.id || "");
         const legacySaved = applicationData.cifSaveState?.[legacySaveKey];
+        // CIFs the traveller submitted through the emailed link (read by the server, not stored in the draft).
+        (window.__winnyCifSubmissions || []).forEach(sub => {
+          if (String(sub.travellerCrmId) !== String(traveller.crmId || "")) return;
+          const target = instances.find(i => i.type === sub.type && (!sub.country || i.country === sub.country))
+            || instances.find(i => i.type === sub.type);
+          if (!target || !sub.ids || !Object.keys(sub.ids).length) return;
+          if (!applicationData.cifRecords[traveller.id][target.id]) {
+            applicationData.cifRecords[traveller.id][target.id] = { ids: Object.assign({}, sub.ids), status: "saved", savedAt: "", viaLink: true };
+          }
+        });
         const ukTarget = instances.find(instance => instance.type === "uk");
         if (
           ukTarget &&
@@ -1651,14 +1661,15 @@ if (finance) {
             const pct = instance?.type === "uk" ? cifOverallProgress(t.id) : cifGenericProgress(t.id, instance);
             const isActive = t.id === state.activeCifTraveller;
             const saved = cifIsInstanceSaved(t.id, instance?.id);
+            const viaLink = Boolean(cifRecordState(t.id, instance?.id)?.viaLink);
             return `<div class="cifx-mc ${isActive ? "on" : ""}" onclick="cifSwitchTraveller('${t.id}')">
               <div class="cifx-mc-top">
                 <div class="cifx-mc-av ${avClass}">${escapeHtml(initials)}</div>
                 <div style="flex:1"><div class="cifx-mc-name">${escapeHtml(name)}</div><div class="cifx-mc-role">${escapeHtml(t.type || "Traveller")}</div></div>
-                <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0">${saved ? "&#x2713; Saved" : "Not saved"}</span>
+                <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0">${saved ? (viaLink ? "&#x2713; Submitted by traveller" : "&#x2713; Saved") : "Not saved"}</span>
               </div>
-              <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${pct}%"></div></div>
-              <div class="cifx-mc-pct">${pct}% complete</div>
+              <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${viaLink ? 100 : pct}%"></div></div>
+              <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
             </div>`;
           }).join("")}
         </div>`;

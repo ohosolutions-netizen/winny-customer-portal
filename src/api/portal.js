@@ -898,6 +898,9 @@ const questionnaireSubmitted =
     .trim()
     .toLowerCase() === "true";
 
+// CIFs submitted through the emailed link, so the CIF step can show them as saved.
+window.__winnyCifSubmissions = Array.isArray(details.cifSubmissions) ? details.cifSubmissions : [];
+
 if (questionnaireSubmitted) {
   applicationData.stepStatus.anyQuestionnaireSubmitted = true;
 
