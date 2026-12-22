@@ -1669,7 +1669,7 @@ if (finance) {
                 <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0;white-space:nowrap"${viaLink ? ' title="Submitted by the traveller via the emailed link"' : ""}>${saved ? (viaLink ? "&#x2713; Submitted" : "&#x2713; Saved") : "Not saved"}</span>
               </div>
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${viaLink ? 100 : pct}%"></div></div>
-              <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
+              <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
             </div>`;
           }).join("")}
         </div>`;
@@ -3294,14 +3294,14 @@ const traveller = travellers.find(t => t.id === travId);
         </div>`;
       }
 
-      qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>Complete and save this destination form separately for every traveller.</p></div></div>
-        <div class="panel-body">${cifRenderDestinationTabs(instances)}${cifRenderOverview(instance)}
+      qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>${state.externalCif ? "Please check the pre-filled answers, complete the rest and submit." : "Complete and save this destination form separately for every traveller."}</p></div></div>
+        <div class="panel-body">${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
           <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(name)}</strong> — ${cifProgressNote(travId, instance.id, progress, saved)}.</div>
           ${instance.definition.stages.length > 1 ? `<div class="cifx-cattabs">${stageTabs}</div>` : ""}
           ${categoryTabsHtml}
           <div class="cifx-stack">${fieldsBodyHtml}</div>
           ${categoryNavHtml}${stageNavHtml}
-          <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving ? "disabled" : ""}>${state.cifSaving ? "Saving…" : (saved ? "↻ Update this CIF" : "💾 Save this CIF")}</button>
+          <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving ? "disabled" : ""}>${state.externalCif ? (state.cifSaving ? "Submitting…" : "Submit my CIF") : state.cifSaving ? "Saving…" : (saved ? "↻ Update this CIF" : "💾 Save this CIF")}</button>
             <small style="color:var(--cx-muted)">${state.externalCif ? "Your answers are kept on this device until you submit." : `${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}`}</small></div>
         </div></section>`;
     }
@@ -3959,7 +3959,7 @@ async function cifSaveTraveller(travId) {
       renderCIF();
       if (state.externalCif) {
         try {
-          await state.externalCif.submit(cifUkStagePayloads(travId, instance));
+          await state.externalCif.submit(instance.type === "uk" ? cifUkStagePayloads(travId, instance) : cifGenericStagePayloads(travId, instance));
         } catch (error) {
           state.cifSaving = null;
           renderCIF();
@@ -6054,6 +6054,23 @@ if (instance?.type === "schengen") {
       return ids;
     }
 
+    // External-page submit for Schengen, USA and Australia: same validation as a portal save,
+    // payloads without identity fields or record links (the workflow adds those).
+    function cifGenericStagePayloads(travId, instance) {
+      const validation = cifValidateGeneric(travId, instance);
+      if (validation) throw new Error(validation);
+      const out = {};
+      instance.definition.stages.forEach((stage) => {
+        out[stage.tag] = cifGenericBuildPayload(travId, instance, stage);
+      });
+      if (instance.type === "schengen") {
+        const stay = getByPath(applicationData, cifPath(travId, "f1", "Please_select_Schengen_country_you_will_stay_for_most_of_the_time", instance.id));
+        const country = stay || instance.country;
+        if (country && country.toLowerCase() !== "schengen") out.f1.Applying_for_Country = country;
+      }
+      return out;
+    }
+
     // CIF-2 uses UK Home Office standard categories (different from CIF-1's Winny-specific values)
     function cifUkPurpose2(travId, instance) {
       const ukVisaCategoryMap = {
@@ -6290,16 +6307,21 @@ async function cifSendLink(travId, button) {
   if (!window.ZOHO?.CREATOR?.DATA?.addRecords) { toast("Sending a link only works inside the portal."); return; }
   if (button) button.disabled = true;
   try {
-    cifAutofillTraveller(travId);
     const instance = cifGetInstance(state.activeCifInstance);
+    if (instance.type === "uk") cifAutofillTraveller(travId);
+    else {
+      await cifLoadInstanceMetadata(instance);
+      instance.definition.stages.forEach((stage) => cifAutofillGenericTraveller(travId, instance, stage));
+    }
     const data = cifInstanceData(travId, instance.id);
     const prefill = {
       name: `${traveller.firstName || ""} ${traveller.lastName || ""}`.trim(),
       traveller: { firstName: traveller.firstName || "", lastName: traveller.lastName || "", type: traveller.type || "" },
       country: instance.country,
-      meta: cifCommonPayload("uk", cifTravellerContext(travId, instance)),
-      f1: data.f1 || {}, f2: data.f2 || {}, f3: data.f3 || {}
+      type: instance.type,
+      meta: cifCommonPayload(instance.type, cifTravellerContext(travId, instance))
     };
+    instance.definition.stages.forEach((stage) => { prefill[stage.tag] = data[stage.tag] || {}; });
     const res = await ZOHO.CREATOR.DATA.addRecords({
       app_name: CONFIG.creator.appLinkName,
       form_name: "CIF_External_Request",

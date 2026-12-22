@@ -1,4 +1,4 @@
-// External CIF page: the portal's own UK CIF (core/cif.js) for a single traveller,
+// External CIF page: the portal's own CIF (UK, Schengen, USA, Australia) (core/cif.js) for a single traveller,
 // opened from the signed link that the "Submit CIF External" workflow emails.
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +8,9 @@ import { applicationData, state } from "../src/store/runtime.js";
 import { registerUi } from "../src/lib/ui.js";
 import { escapeHtml } from "../src/lib/utils.js";
 import { renderCIF } from "../src/core/cif.js";
+// Snapshot of the Schengen/USA/Australia form definitions: a public page cannot read them from Creator.
+// Refresh it when those Creator forms change.
+import formMetadata from "./metadata.json";
 
 const APP_NAME = "hiren-patel";
 const FORM_NAME = "CIF_External_Request";
@@ -121,9 +124,11 @@ async function start() {
   }];
   state.activeCifTraveller = TRAVELLER_ID;
 
-  const instanceId = `${applicationData.deal.destination.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-uk`;
+  const type = data.type || "uk";
+  Object.assign(state.cifMetadata, formMetadata);
+  const instanceId = `${applicationData.deal.destination.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${type}`;
   applicationData.cifData = {
-    [TRAVELLER_ID]: { instances: { [instanceId]: draft || { f1: data.f1 || {}, f2: data.f2 || {}, f3: data.f3 || {} } } }
+    [TRAVELLER_ID]: { instances: { [instanceId]: draft || { f1: data.f1 || {}, f2: data.f2 || {}, f3: data.f3 || {}, f4: data.f4 || {} } } }
   };
 
   let submitted = false;

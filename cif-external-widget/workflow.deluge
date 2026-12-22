@@ -96,9 +96,29 @@ if(input.Request_Type == "Submit CIF Link")
 			{
 				ids = saved.toMap();
 			}
+			// The CIF type comes from the stored link record too; links sent before this was added are UK.
+			cifType = ifnull(sent.Payload.toMap().get("type"),"uk").toString();
 			tags = {"f1","f2","f3"};
 			forms = {"f1":"UK_CIF_1","f2":"UK_CIF_2","f3":"UK_CIF_3"};
 			reports = {"f1":"UK_Customer_Information","f2":"UK_CIF_2_Report","f3":"UK_CIF_3_Report"};
+			if(cifType == "schengen")
+			{
+				tags = {"f1"};
+				forms = {"f1":"Schengen_Visitor_visa"};
+				reports = {"f1":"Schengen_Customer_Information"};
+			}
+			if(cifType == "australia")
+			{
+				tags = {"f1","f2","f3","f4"};
+				forms = {"f1":"Australia_Customer_Information","f2":"Australia_Customer_Information_2","f3":"Australia_Customer_Information_3","f4":"Australia_Customer_Information_4"};
+				reports = {"f1":"Australia_Customer_Information_Report","f2":"Australia_Customer_Information_2_Report","f3":"Australia_Customer_Information_3_Report","f4":"Australia_Customer_Information_4_Report"};
+			}
+			if(cifType == "usa")
+			{
+				tags = {"f1","f2","f3","f4"};
+				forms = {"f1":"Us_Form_1","f2":"Us_Form_2","f3":"Us_Form_3","f4":"Us_Form_4"};
+				reports = {"f1":"Us_Form_1_Report","f2":"Us_Form_2_Report","f3":"Us_Form_3_Report","f4":"Us_Form_21_Report1"};
+			}
 			problem = "";
 			for each tag in tags
 			{
@@ -159,10 +179,16 @@ if(input.Request_Type == "Submit CIF Link")
 							links.put(forms.get(other),ids.get(other));
 						}
 					}
+					if(links.size() == 0)
+					{
+						continue;
+					}
 					resp = zoho.creator.updateRecord(zoho.adminuser,zoho.appname,reports.get(tag),ids.get(tag).toString().toLong(),links,Map(),"zoho_creator_connection1");
 					info resp;
 				}
 				input.Status = "Success";
+				sent.Submitted_On = zoho.currenttime.toString("dd-MMM-yyyy HH:mm:ss","Asia/Kolkata");
+				sent.Filled_By = "Traveller (emailed link)";
 			}
 			else
 			{
