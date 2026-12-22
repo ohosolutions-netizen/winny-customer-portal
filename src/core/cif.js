@@ -3289,7 +3289,7 @@ const traveller = travellers.find(t => t.id === travId);
 
       qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>${state.externalCif ? "Please check the pre-filled answers, complete the rest and submit." : "Complete and save this destination form separately for every traveller."}</p></div></div>
         <div class="panel-body">${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
-          <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(name)}</strong> — ${cifProgressNote(travId, instance.id, progress, saved)}.</div>
+          <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(name)}</strong> — ${cifProgressNote(travId, instance.id, progress, saved)}.</div>${cifShareBanner(travId, name)}
           ${instance.definition.stages.length > 1 ? `<div class="cifx-cattabs">${stageTabs}</div>` : ""}
           ${categoryTabsHtml}
           <div class="cifx-stack">${fieldsBodyHtml}</div>
