@@ -641,14 +641,27 @@ const isDraftRecord = (r) => String(r?.Draft ?? "").toLowerCase() === "true";
 // The report listing only returns its visible columns, which leaves out
 // Data_Sharing_Consent. Fetch the full record so the consent flag is known.
 async function enrichWithConsent(rows, reportName) {
+  const isTrue = (v) => v === true || v === 1 || ["true", "1", "yes"].includes(String(v ?? "").toLowerCase());
   return Promise.all((rows || []).map(async (r) => {
     const id = String(r?.ID || r?.id || "").trim();
-    if (!r || !id || "Data_Sharing_Consent" in r || !window.ZOHO?.CREATOR?.DATA?.getRecordById) return r;
+    if (!r || !id || isTrue(r.Data_Sharing_Consent)) return r;
+    let full = null;
     try {
-      const res = await ZOHO.CREATOR.DATA.getRecordById({ app_name: CONFIG.creator.appLinkName, report_name: reportName, id, field_config: "all" });
-      if (Number(res?.code) === 3000 && res?.data && typeof res.data === "object") return { ...r, ...res.data };
-    } catch (_) {}
-    return r;
+      if (window.ZOHO?.CREATOR?.DATA?.getRecordById) {
+        const res = await ZOHO.CREATOR.DATA.getRecordById({ app_name: CONFIG.creator.appLinkName, report_name: reportName, id, field_config: "all" });
+        if (Number(res?.code) === 3000 && res?.data && typeof res.data === "object") full = res.data;
+      }
+    } catch (err) { console.warn("[Winny] consent lookup (SDK) failed:", err); }
+    if (!full && window.ZOHO?.CREATOR?.API?.invokeUrl) {
+      try {
+        const url = `https://creator.zoho.in/api/v2/${CONFIG.creator.appOwner}/${CONFIG.creator.appLinkName}/report/${reportName}/${id}?field_config=all`;
+        const res = await ZOHO.CREATOR.API.invokeUrl({ url, type: "GET", connectionName: CONFIG.creatorConnectionName });
+        const body = typeof res?.data === "string" ? (JSON.parse(res.data) || {}) : (res?.data || res || {});
+        if (body?.data && typeof body.data === "object" && !Array.isArray(body.data)) full = body.data;
+      } catch (err) { console.warn("[Winny] consent lookup (invokeUrl) failed:", err); }
+    }
+    console.log(`[Winny] consent for questionnaire record ${id}: listing=${JSON.stringify(r.Data_Sharing_Consent)} full=${JSON.stringify(full?.Data_Sharing_Consent)}`);
+    return full ? { ...r, ...full } : r;
   }));
 }
 
