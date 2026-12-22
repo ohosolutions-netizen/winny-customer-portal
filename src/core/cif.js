@@ -1650,7 +1650,6 @@ if (finance) {
             const pct = instance?.type === "uk" ? cifOverallProgress(t.id) : cifGenericProgress(t.id, instance);
             const isActive = t.id === state.activeCifTraveller;
             const saved = cifIsInstanceSaved(t.id, instance?.id);
-            const canSendLink = instance?.type === "uk" && t.crmId && applicationData.deal.crmDealId;
             return `<div class="cifx-mc ${isActive ? "on" : ""}" onclick="cifSwitchTraveller('${t.id}')">
               <div class="cifx-mc-top">
                 <div class="cifx-mc-av ${avClass}">${escapeHtml(initials)}</div>
@@ -1659,9 +1658,6 @@ if (finance) {
               </div>
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${pct}%"></div></div>
               <div class="cifx-mc-pct">${pct}% complete</div>
-              ${canSendLink
-                ? `<button type="button" class="btn primary" style="margin-top:10px;width:100%;font-weight:800" onclick="event.stopPropagation();cifSendLink('${t.id}',this)">&#x2709;&#xFE0F; Send CIF link to ${escapeHtml(t.firstName || "traveller")}</button>`
-                : (instance?.type === "uk" ? `<span style="font-size:11px;color:var(--cx-muted);margin-top:6px;display:block">CRM sync needed to send a link</span>` : "")}
             </div>`;
           }).join("")}
         </div>`;
