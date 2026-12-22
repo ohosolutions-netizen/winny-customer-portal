@@ -160,8 +160,8 @@ export default function CIF() {
       renderCIF();
       // After render, populate AI suggestion dropdown for each visible AI panel
       setTimeout(() => {
-        document.querySelectorAll("[id^='cif-ai-desig-']").forEach(el => {
-          const travId = el.id.replace("cif-ai-desig-", "");
+        document.querySelectorAll("[id^='cif-ai-desig-'], [id^='cif-role-picker-']").forEach(el => {
+          const travId = el.id.replace(/^cif-(ai-desig|role-picker)-/, "");
           if (window.cifAISuggestDesignations) window.cifAISuggestDesignations(travId);
         });
       }, 0);
@@ -169,8 +169,8 @@ export default function CIF() {
 
     renderCIF();
     setTimeout(() => {
-      document.querySelectorAll("[id^='cif-ai-desig-']").forEach(el => {
-        const travId = el.id.replace("cif-ai-desig-", "");
+      document.querySelectorAll("[id^='cif-ai-desig-'], [id^='cif-role-picker-']").forEach(el => {
+        const travId = el.id.replace(/^cif-(ai-desig|role-picker)-/, "");
         if (window.cifAISuggestDesignations) window.cifAISuggestDesignations(travId);
       });
     }, 0);

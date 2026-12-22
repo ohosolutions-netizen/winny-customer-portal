@@ -802,12 +802,13 @@ const CIF_UK_SECTIONS = [
       const picker = qs(`#cif-role-picker-${travId}`);
       const container = qs(`#cif-roles-${travId}`);
       if (!picker || !container) return;
+      if (!desg || desg.trim() === '') return;
       if (state.externalCif) {
-        ROLES_DB[jobTitle] = cifGenerateGenericRoles(jobTitle);
-        cifPopulateRolePicker(travId, ROLES_DB[jobTitle], jobTitle);
+        // No AI key on the public page: use the built-in suggestions for the job title.
+        if (!ROLES_DB[desg]) ROLES_DB[desg] = cifGenerateGenericRoles(desg);
+        cifPopulateRolePicker(travId, ROLES_DB[desg], desg);
         return;
       }
-      if (!desg || desg.trim() === '') return;
       let roles = [];
       if (ROLES_DB[desg]) {
         roles = ROLES_DB[desg];
