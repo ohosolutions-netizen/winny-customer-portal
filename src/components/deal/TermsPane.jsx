@@ -111,10 +111,17 @@ export default function TermsPane() {
     let changed = false;
     reqs.forEach((req) => {
       const record = getTermsAcceptance(req);
-      if (!record.acceptorId && req.eligibleAdults.length > 0) {
-        const primary = req.eligibleAdults.find((a) => a.type === "Primary Applicant") || req.eligibleAdults[0];
-        setTermsAcceptor(req, primary.id);
-        changed = true;
+      if (req.eligibleAdults.length > 0 && !record.accepted) {
+        // Prefer an adult who is actually travelling to this country, so a couple split
+        // across two countries each accept their own agreement.
+        const applicantIds = new Set((req.travellers || []).map((t) => t.id));
+        const own = req.eligibleAdults.filter((a) => applicantIds.has(a.id));
+        const pool = own.length ? own : req.eligibleAdults;
+        const preferred = pool.find((a) => a.type === "Primary Applicant") || pool[0];
+        if (record.acceptorId !== preferred.id) {
+          setTermsAcceptor(req, preferred.id);
+          changed = true;
+        }
       }
     });
     for (const sf of getSignatureOnlyFamilies()) {
@@ -354,7 +361,11 @@ export default function TermsPane() {
                               onChange={(event) => setTermsAccepted(requirement, event.target.checked)}
                             />
                             <span>
-                              I, <strong>{record.acceptorName || "the primary applicant"}</strong>, have read and accept the <strong>{displayCountry} agreement</strong> for <strong>{family.label}</strong>.
+                              I, <strong>{record.acceptorName || "the primary applicant"}</strong>, have read and accept the <strong>{displayCountry} agreement</strong>{(() => {
+                                const forWhom = requirement.travellers.map((t) => `${t.firstName || ""} ${t.lastName || ""}`.trim()).filter(Boolean);
+                                const self = forWhom.length === 1 && forWhom[0] === record.acceptorName;
+                                return forWhom.length && !self ? <> on behalf of <strong>{forWhom.join(", ")}</strong></> : <> for <strong>{family.label}</strong></>;
+                              })()}.
                             </span>
                           </label>
                         </div>
