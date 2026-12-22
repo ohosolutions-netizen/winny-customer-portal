@@ -21,7 +21,7 @@ const CIF_HANDLERS = [
   "cifGenericRemoveRow", "cifRetryMetadata", "cifSaveTraveller",
   "cmsToggle", "cmsSelect", "cmsRemove", "cmsClear", "cmsFilter",
   "cifSwitchFamilyUnit", "cifAISuggestDesignations", "cifAddRole", "cifRemoveRole",
-  "cifSendLink",
+  "cifSendLink", "cifToggleShare",
 ];
 
 // Tracks the last toast message shown to deduplicate rapid-fire identical toasts

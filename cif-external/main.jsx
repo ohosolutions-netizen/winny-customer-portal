@@ -141,10 +141,20 @@ async function start() {
   state.externalCif = {
     async submit(forms) {
       saveDraft();
+      const share = Boolean(state.cifShareData);
       await request("Submit CIF Link", { code, ...forms }, 80);
+      // Optional: the traveller agreed that the team can see their answers.
+      let shared = false;
+      if (share) {
+        try {
+          await request("Share CIF Answers", { code, answers: JSON.stringify(applicationData.cifData[TRAVELLER_ID].instances[instanceId]) }, 80);
+          shared = true;
+        } catch (e) { /* the form itself is already submitted */ }
+      }
       submitted = true;
       localStorage.removeItem(draftKey);
-      message("Thank you", "Your Customer Information Form has been submitted to Winny Global.");
+      message("Thank you", "Your Customer Information Form has been submitted to Winny Global." +
+        (share ? (shared ? " Your answers can be seen by the application team." : " Your answers could not be shared, so they stay private.") : " Your answers stay private."));
     }
   };
   registerUi({

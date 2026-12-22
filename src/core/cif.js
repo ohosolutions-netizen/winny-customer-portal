@@ -31,7 +31,7 @@ import { submitPortalCrmRequest, pollCreatorRecord } from "../api/portal.js";
 import { crmUpdateRecord } from "../api/zoho.js";
 import { saveDraft } from "./drafts.js";
 import { showStep } from "./navigation.js";
-import { isQuestionnaireChild, qQuestionnaireCountries, deriveQuestionnaireUnits, unitHasConsent } from "./questionnaire.js";
+import { isQuestionnaireChild, qQuestionnaireCountries, deriveQuestionnaireUnits } from "./questionnaire.js";
 import { reconcileTravellerCountries, isPaymentConfirmed } from "./deal.js";
 import { isFullyPaidStatus } from "./derive.js";
 import { saveDealData } from "../api/deal.js";
@@ -144,8 +144,12 @@ function cifNormalizeCountry(country) {
           const target = instances.find(i => i.type === sub.type && (!sub.country || i.country === sub.country))
             || instances.find(i => i.type === sub.type);
           if (!target || !sub.ids || !Object.keys(sub.ids).length) return;
-          if (!applicationData.cifRecords[traveller.id][target.id]) {
-            applicationData.cifRecords[traveller.id][target.id] = { ids: Object.assign({}, sub.ids), status: "saved", savedAt: "", viaLink: true, submittedOn: sub.submittedOn || "" };
+          const viaRec = applicationData.cifRecords[traveller.id][target.id];
+          const linkFacts = { viaLink: true, submittedOn: sub.submittedOn || "", linkId: sub.linkId || "", consent: sub.consent === "Yes" };
+          if (!viaRec) {
+            applicationData.cifRecords[traveller.id][target.id] = Object.assign({ ids: Object.assign({}, sub.ids), status: "saved", savedAt: "" }, linkFacts);
+          } else if (viaRec.viaLink) {
+            Object.assign(viaRec, linkFacts);
           }
         });
         const ukTarget = instances.find(instance => instance.type === "uk");
@@ -1647,17 +1651,6 @@ if (finance) {
             const name = `${t.firstName || ""} ${t.lastName || ""}`.trim() || "Traveller";
             const avClass = t.type === "Spouse" ? "sp" : t.type === "Child" ? "ch" : "";
             const initials = `${(t.firstName || "")[0] || ""}${(t.lastName || "")[0] || ""}`.toUpperCase() || "T";
-            const tFamilyId = t.familyId || "family-1";
-            if (!unitHasConsent(tFamilyId)) {
-              return `<div class="cifx-mc" style="opacity:0.65;cursor:not-allowed">
-                <div class="cifx-mc-top">
-                  <div class="cifx-mc-av ${avClass}" style="filter:grayscale(1)">${escapeHtml(initials)}</div>
-                  <div style="flex:1"><div class="cifx-mc-name">${escapeHtml(name)}</div><div class="cifx-mc-role">${escapeHtml(t.type || "Traveller")}</div></div>
-                  <span class="cifx-pill" style="flex-shrink:0;background:#f3f4f6;color:#6b7280;border-color:#e5e7eb">&#x1F512; Consent pending</span>
-                </div>
-                <div style="font-size:11px;color:var(--muted);margin-top:4px">Traveller hasn't consented to sharing their data yet</div>
-              </div>`;
-            }
             const pct = instance?.type === "uk" ? cifOverallProgress(t.id) : cifGenericProgress(t.id, instance);
             const isActive = t.id === state.activeCifTraveller;
             const saved = cifIsInstanceSaved(t.id, instance?.id);
@@ -1669,7 +1662,7 @@ if (finance) {
                 <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0;white-space:nowrap"${viaLink ? ' title="Submitted by the traveller via the emailed link"' : ""}>${saved ? (viaLink ? "&#x2713; Submitted" : "&#x2713; Saved") : "Not saved"}</span>
               </div>
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${viaLink ? 100 : pct}%"></div></div>
-              <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
+              <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
             </div>`;
           }).join("")}
         </div>`;
@@ -3301,6 +3294,7 @@ const traveller = travellers.find(t => t.id === travId);
           ${categoryTabsHtml}
           <div class="cifx-stack">${fieldsBodyHtml}</div>
           ${categoryNavHtml}${stageNavHtml}
+          ${cifShareConsentBlock()}
           <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving ? "disabled" : ""}>${state.externalCif ? (state.cifSaving ? "Submitting…" : "Submit my CIF") : state.cifSaving ? "Saving…" : (saved ? "↻ Update this CIF" : "💾 Save this CIF")}</button>
             <small style="color:var(--cx-muted)">${state.externalCif ? "Your answers are kept on this device until you submit." : `${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}`}</small></div>
         </div></section>`;
@@ -3358,16 +3352,13 @@ const traveller = travellers.find(t => t.id === travId);
         return;
       }
       cifEnsureDataModel();
+      cifMaybeLoadSharedAnswers();
       const instances = cifDestinationInstances();
       if (!instances.length) {
         qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-body"><div class="qn qn-amber">No destination countries were selected. Return to the questionnaire and select at least one country.</div></div></section>`;
         return;
       }
       if (!state.activeCifTraveller || !travellers.some(t => t.id === state.activeCifTraveller)) state.activeCifTraveller = travellers[0].id;
-      if (!unitHasConsent(state.activeCifTraveller)) {
-        const firstConsented = travellers.find(t => unitHasConsent(t.id || t.familyId || "family-1"));
-        if (firstConsented) state.activeCifTraveller = firstConsented.id;
-      }
       const instance = cifGetInstance(state.activeCifInstance);
       if (instance.type !== "uk") {
         cifRenderGeneric(instances, instance);
@@ -3392,10 +3383,6 @@ const traveller = travellers.find(t => t.id === travId);
       }
       if (!state.activeCifTraveller || !travellers.find(t => t.id === state.activeCifTraveller)) {
         state.activeCifTraveller = travellers[0].id;
-      }
-      if (!unitHasConsent(state.activeCifTraveller)) {
-        const firstConsented = travellers.find(t => unitHasConsent(t.id || t.familyId || "family-1"));
-        if (firstConsented) state.activeCifTraveller = firstConsented.id;
       }
       const travId = state.activeCifTraveller;
       cifAutofillTraveller(travId);
@@ -3445,6 +3432,7 @@ const traveller = travellers.find(t => t.id === travId);
                 ${nextCat ? `<button class="btn primary" type="button" onclick="cifGoToCategoryOffset(1)">${escapeHtml(nextCat.title)} &rarr;</button>` : "<span></span>"}
               </div>`;
             })()}
+            ${cifShareConsentBlock()}
             <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
   <button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving === travId ? "disabled" : ""}>
     ${state.externalCif ? (state.cifSaving === travId ? "Submitting…" : "Submit my CIF") : state.cifSaving === travId ? "Saving…" : (cifIsInstanceSaved(travId, instance.id) ? "&#x21BA; Update this traveller's CIF" : "&#x1F4BE; Save this traveller's CIF")}
@@ -3999,12 +3987,6 @@ async function cifSaveTraveller(travId) {
     }
 
     function cifSwitchTraveller(travId) {
-      const trav = (applicationData.deal.travellers || []).find(t => t.id === travId);
-      const tFamilyId = (trav && trav.familyId) || "family-1";
-      if (!unitHasConsent(tFamilyId)) {
-        toast("This traveller hasn't consented to data sharing yet.");
-        return;
-      }
       state.activeCifTraveller = travId;
       renderCIF();
     }
@@ -6279,11 +6261,56 @@ if (instance?.type === "schengen") {
 
 // Dark banner with a white button so the share action stands out from the light form.
 // "45% complete · Saved" for portal work; a plain "submitted by the traveller" once they used the link.
+// External page only: the traveller decides whether the team may see what they entered.
+function cifShareConsentBlock() {
+  if (!state.externalCif) return "";
+  return `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:12px 14px;border:1px solid var(--cx-line);border-radius:10px;background:#f8fafc;cursor:pointer">
+    <input type="checkbox" style="margin-top:3px" ${state.cifShareData ? "checked" : ""} onchange="cifToggleShare(this)">
+    <span style="font-size:13px;line-height:1.45"><strong>I agree that the Winny team and the other applicants on this application can see the answers I entered.</strong><br><span style="color:var(--cx-muted)">Optional. If you leave this unticked, your form is still submitted but your answers stay private.</span></span>
+  </label>`;
+}
+function cifToggleShare(el) { state.cifShareData = Boolean(el && el.checked); }
+
+// Answers a traveller chose to share through the link are read from Creator once and merged into the form.
+const cifAnswersInFlight = new Set();
+function cifMaybeLoadSharedAnswers() {
+  if (state.externalCif) return;
+  (applicationData.deal.travellers || []).forEach(t => {
+    Object.entries(applicationData.cifRecords?.[t.id] || {}).forEach(([instanceId, rec]) => {
+      if (!rec?.viaLink || !rec.consent || !rec.linkId || rec.answersMerged || cifAnswersInFlight.has(rec.linkId)) return;
+      cifAnswersInFlight.add(rec.linkId);
+      cifFetchSharedAnswers(t.id, instanceId, rec);
+    });
+  });
+}
+async function cifFetchSharedAnswers(travId, instanceId, rec) {
+  try {
+    const requestId = await submitPortalCrmRequest("Load CIF Answers", { extra: { linkId: rec.linkId } });
+    const result = await pollCreatorRecord(requestId, 20, 1200);
+    const parsed = typeof result?.CRM_Response === "string" ? safeJsonParse(result.CRM_Response) : null;
+    if (result?.Status === "Success" && parsed && typeof parsed === "object") {
+      const current = cifInstanceData(travId, instanceId);
+      ["f1", "f2", "f3", "f4"].forEach(tag => {
+        if (parsed[tag] && typeof parsed[tag] === "object") current[tag] = Object.assign(current[tag] || {}, parsed[tag]);
+      });
+      rec.answersMerged = true;
+    }
+  } catch (error) {
+    console.warn("[Winny] Could not load the shared CIF answers:", error?.message || error);
+  } finally {
+    cifAnswersInFlight.delete(rec.linkId);
+    renderCIF();
+  }
+}
+
 function cifProgressNote(travId, instanceId, pct, saved) {
   const rec = cifRecordState(travId, instanceId);
   if (rec?.viaLink) {
     const when = rec.submittedOn ? " on " + escapeHtml(rec.submittedOn) : "";
-    return `<strong style="color:var(--cx-green)">&#x2713; Submitted by the traveller via the emailed link${when}</strong>`;
+    const shared = rec.consent
+      ? " The traveller agreed to share their answers, so they are filled in below."
+      : " The traveller chose not to share their answers, so the form below is blank.";
+    return `<strong style="color:var(--cx-green)">&#x2713; Submitted by the traveller via the emailed link${when}</strong>${shared}`;
   }
   return `${pct}% complete${saved ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}`;
 }
@@ -6362,5 +6389,5 @@ export {
   cifAddSubformRow, cifRemoveSubformRow, cifGenericAddRow, cifGenericRemoveRow,
   cifRetryMetadata, cifSaveTraveller, cifValidateUsForm1, cifValidateGeneric,
   saveCIFData, cmsToggle, cmsSelect, cmsRemove, cmsClear, cmsFilter, closeAllCmsDropdowns,
-  cifAISuggestDesignations, cifAddRole, cifRemoveRole, cifSendLink
+  cifAISuggestDesignations, cifAddRole, cifRemoveRole, cifSendLink, cifToggleShare
 };

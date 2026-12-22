@@ -118,7 +118,8 @@ const requestEmail = isPortalReadRequest
                },
                 payment: applicationData.payment,
         questionnaire: applicationData.questionnaire,
-        cifRecords: applicationData.cifRecords || {}
+        cifRecords: applicationData.cifRecords || {},
+        ...(requestContext.extra ? { extra: requestContext.extra } : {})
       };
 
       // Exact field names from Portal_CRM_Request form (verified via MCP)

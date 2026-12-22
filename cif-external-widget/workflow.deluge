@@ -189,6 +189,7 @@ if(input.Request_Type == "Submit CIF Link")
 				input.Status = "Success";
 				sent.Submitted_On = zoho.currenttime.toString("dd-MMM-yyyy HH:mm:ss","Asia/Kolkata");
 				sent.Filled_By = "Traveller (emailed link)";
+				sent.CIF_Consent = "No";
 			}
 			else
 			{
@@ -202,6 +203,53 @@ if(input.Request_Type == "Submit CIF Link")
 		info e;
 		input.Status = "Failed";
 		input.Error_Message = "Your CIF could not be saved. " + e.toString();
+	}
+	input.Payload = "";
+}
+if(input.Request_Type == "Share CIF Answers")
+{
+	try
+	{
+		data = input.Payload.toMap();
+		code = data.get("code").toString().replaceAll(" ","+");
+		linkId = code.getPrefix(".");
+		found = false;
+		if(linkId != null && code.getSuffix(".") == zoho.encryption.aesEncode(secret,linkId,iv))
+		{
+			sent = CIF_External_Request[ID == linkId.toLong() && Request_Type == "Send CIF Link" && Status == "Success"];
+			found = sent.count() > 0 && sent.Added_Time.addDay(7) > zoho.currenttime && ifnull(sent.CRM_Response,"").toString().startsWith("{");
+		}
+		if(!found)
+		{
+			input.Status = "Failed";
+			input.Error_Message = "This link is not valid or has expired";
+		}
+		else
+		{
+			shareText = data.get("answers").toString();
+			existing = CIF_Shared_Answers[Request_ID == linkId];
+			if(existing.count() > 0)
+			{
+				existing.Answers = shareText;
+			}
+			else
+			{
+				shareRecord = Map();
+				shareRecord.put("Request_ID",linkId);
+				shareRecord.put("CRM_Deal_ID",sent.CRM_Deal_ID.toString());
+				shareRecord.put("Answers",shareText);
+				shareResp = zoho.creator.createRecord(zoho.adminuser,zoho.appname,"CIF_Shared_Answers",shareRecord,Map(),"zoho_creator_connection1");
+				info shareResp;
+			}
+			sent.CIF_Consent = "Yes";
+			input.Status = "Success";
+		}
+	}
+	catch (e)
+	{
+		info e;
+		input.Status = "Failed";
+		input.Error_Message = "Your answers could not be shared. " + e.toString();
 	}
 	input.Payload = "";
 }
