@@ -693,10 +693,22 @@ function renderCommonQuestionnaireHTML() {
     </section>`;
 }
 
+let commonSaveTimer = null;
+function scheduleCommonSave() {
+  clearTimeout(commonSaveTimer);
+  commonSaveTimer = setTimeout(function tryNow() {
+    const el = document.activeElement;
+    // saveDraft re-renders, so wait until the user stops typing in a field.
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { commonSaveTimer = setTimeout(tryNow, 1500); return; }
+    saveDraft(false);
+  }, 1500);
+}
+
 export function qSetCommonField(field, value) {
   if (!applicationData.questionnaire.common) applicationData.questionnaire.common = {};
   applicationData.questionnaire.common[field] = value;
   markAutoSavePending();
+  scheduleCommonSave();
   // No re-render: these are free-text inputs, and rebuilding the page on each
   // keystroke loses focus and jumps the scroll position.
 }
@@ -714,6 +726,7 @@ export function qSubmitCommon() {
     if (!t.qFillMode) t.qFillMode = "owner";
   });
   markAutoSavePending();
+  saveDraft(false);
   rerenderQuestionnaire();
 }
 
@@ -721,6 +734,7 @@ export function qGoToCommon() {
   if (applicationData.questionnaire.common) {
     applicationData.questionnaire.common.submitted = false;
   }
+  saveDraft(false);
   rerenderQuestionnaire();
 }
 

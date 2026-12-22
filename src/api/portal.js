@@ -777,6 +777,11 @@ function hydrateApplicationDetails(details) {
     });
   }
 
+  // The customer deliberately went back to the common questions: a questionnaire snapshot must not re-lock them.
+  if (savedPayload.questionnaire?.common?.submitted === false && applicationData.questionnaire?.common) {
+    applicationData.questionnaire.common.submitted = false;
+  }
+
   if (
     savedPayload.cifRecords &&
     typeof savedPayload.cifRecords === "object"
