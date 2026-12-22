@@ -663,7 +663,11 @@ async function checkExternalQuestionnaireSubmission(dealId) {
     const _allConfirmed = _units.every(u =>
       u.travellers.every((_, i) => !!(_stMap[u.familyId] || {})[i])
     );
-    if (_allConfirmed) return false;
+    // On multi-family deals also keep checking until every family's consent is known,
+    // otherwise a link-submitted family stays "Consent pending" forever.
+    const _consents = applicationData.questionnaire.unitConsents || {};
+    const _allConsented = _units.length <= 1 || _units.every(u => !!_consents[u.familyId]);
+    if (_allConfirmed && _allConsented) return false;
   }
   if (!dealId) return false;
 
