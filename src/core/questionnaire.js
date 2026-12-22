@@ -385,10 +385,8 @@ function renderUnitOverviewHTML(units) {
           </div>`)
       : travRows + linkSection;
 
-    // "View answers" is only available to the portal user's own family group
-    const _portalFamilyId = getPortalUserFamilyId();
-    const _isOwnFamily = u.familyId === _portalFamilyId;
-    const viewAnswersBtn = done && _isOwnFamily
+    // "View answers" is gated by the traveller's consent (unitHasConsent), for any family
+    const viewAnswersBtn = done
       ? (unitHasConsent(u.familyId)
         ? `<button class="btn ghost" type="button" style="font-size:11px;padding:2px 8px;flex-shrink:0;white-space:nowrap" onclick="qViewAnswers('${fid}')">View answers</button>`
         : `<span style="font-size:11px;padding:2px 8px;color:var(--muted);flex-shrink:0;white-space:nowrap;cursor:default" title="Traveller has not consented to data sharing">&#x1F512; Consent pending</span>`)
@@ -790,8 +788,10 @@ export async function qViewAnswers(familyId) {
     ? `${unitTraveller.firstName || ""} ${unitTraveller.lastName || ""}`.trim() || familyId
     : (unit?.label || familyId);
 
-  // Try in-memory draft first — it has all answers for portal-submitted units
-  const qHtml = unit ? buildAnswersHtmlFromQState(unit, unitName) : null;
+  // Try in-memory draft first — it has all answers for portal-submitted units.
+  // The draft only ever holds the portal user's own family, so another family's
+  // answers must come from their Creator record, never from the draft.
+  const qHtml = unit && familyId === getPortalUserFamilyId() ? buildAnswersHtmlFromQState(unit, unitName) : null;
   if (qHtml) {
     openWideModal(`Questionnaire — ${escapeHtml(unitName)}`, qHtml);
     return;

@@ -638,6 +638,20 @@ async function waitForCreatorApi(maxMs = 8000) {
 // "Save and Submit later" records are not submissions.
 const isDraftRecord = (r) => String(r?.Draft ?? "").toLowerCase() === "true";
 
+// The report listing only returns its visible columns, which leaves out
+// Data_Sharing_Consent. Fetch the full record so the consent flag is known.
+async function enrichWithConsent(rows, reportName) {
+  return Promise.all((rows || []).map(async (r) => {
+    const id = String(r?.ID || r?.id || "").trim();
+    if (!r || !id || "Data_Sharing_Consent" in r || !window.ZOHO?.CREATOR?.DATA?.getRecordById) return r;
+    try {
+      const res = await ZOHO.CREATOR.DATA.getRecordById({ app_name: CONFIG.creator.appLinkName, report_name: reportName, id, field_config: "all" });
+      if (Number(res?.code) === 3000 && res?.data && typeof res.data === "object") return { ...r, ...res.data };
+    } catch (_) {}
+    return r;
+  }));
+}
+
 async function checkExternalQuestionnaireSubmission(dealId) {
   if (applicationData.stepStatus.questionnaireCompleted) {
     // Even when the overall flag is set, some travellers may still lack a
@@ -707,7 +721,7 @@ async function checkExternalQuestionnaireSubmission(dealId) {
     return false;
   }
 
-  records = records.filter(r => !isDraftRecord(r));
+  records = await enrichWithConsent(records.filter(r => !isDraftRecord(r)), reportName);
 
   if (!applicationData.questionnaire.submittedUnits) {
     applicationData.questionnaire.submittedUnits = {};
@@ -853,6 +867,9 @@ async function checkExternalQuestionnaireSubmission(dealId) {
   // For units still pending, try further lookups — Q_Token then Traveller_Name / Client_Name.
   // This catches records where CRM_ID wasn't saved (admin-entered or URL pre-fill field not configured).
   async function creatorQuery(criteria) {
+    return enrichWithConsent(await creatorQueryRaw(criteria), reportName);
+  }
+  async function creatorQueryRaw(criteria) {
     if (window.ZOHO?.CREATOR?.DATA?.getRecords) {
       const res = await ZOHO.CREATOR.DATA.getRecords({
         app_name: CONFIG.creator.appLinkName,
@@ -1097,8 +1114,9 @@ async function fetchQCreatorRecord(dealId, unitKey) {
     }
   }
 
-  // 3. Single record — use it regardless
-  if (!matched && allRecords.length === 1) matched = allRecords[0];
+  // 3. Single record — use it regardless, unless the deal has several families
+  // (that one record may belong to a different family)
+  if (!matched && allRecords.length === 1 && deriveQuestionnaireUnits().length <= 1) matched = allRecords[0];
 
   // 4. For "family-1" default units, use the record with empty/missing Family_Group
   if (!matched && (!unitKey || unitKey === "family-1")) {
