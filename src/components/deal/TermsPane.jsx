@@ -417,14 +417,22 @@ export default function TermsPane() {
                         <AgreementCard
                           key={adult.id}
                           traveller={adult}
-                          familyCountries={familyCountries}
-                          travellerAgreementHtml={
-                            // Primary applicant already sees their own name in Step 1's
-                            // country agreement, so skip the duplicate preview here.
-                            adult.type === "Primary Applicant"
-                              ? ""
-                              : (applicationData.deal.agreementHtmlByTraveller || {})[adult.id] || ""
-                          }
+                          // Only the countries this person is travelling to, so a couple split across
+                          // two countries each sign for their own agreement.
+                          familyCountries={(() => {
+                            const own = familyCountries.filter((c) => (adult.countries || []).includes(c));
+                            return own.length ? own : familyCountries;
+                          })()}
+                          travellerAgreementHtml={(() => {
+                            // Skip the preview when Step 1 already shows an agreement written with this
+                            // traveller's name (primary applicant, or the only applicant for that country).
+                            if (adult.type === "Primary Applicant") return "";
+                            const nm = `${adult.firstName || ""} ${adult.lastName || ""}`.trim();
+                            const byCountry = applicationData.deal.agreementClientNameByCountry || {};
+                            const own = adult.countries || [];
+                            if (nm && own.length && own.every((c) => byCountry[c] === nm)) return "";
+                            return (applicationData.deal.agreementHtmlByTraveller || {})[adult.id] || "";
+                          })()}
                           onSigned={() => {
                             saveDraft(false);
                             saveDealData({ syncOnly: true, silent: true }).catch(() => {});
