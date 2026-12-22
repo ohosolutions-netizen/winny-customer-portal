@@ -124,6 +124,8 @@ function qLoadUnitSharedData(familyId) {
   activeUnitIndex: 0,       // which unit is currently being filled
   activeTravellerIndex: 0,  // which traveller within the unit is currently being answered
   unitCompletions: {},      // { familyId: true } — units whose questionnaire was submitted
+  lockedView: false,        // true → show the submitted form pages read-only
+  lockedCommon: false,      // true → show the common questions page read-only
   viewMode: "auto",         // "auto" → overview for multi-unit, form for single-unit; "form" → force form
 };
 
@@ -730,25 +732,19 @@ export function qSubmitCommon() {
   rerenderQuestionnaire();
 }
 
-// Read-only view of the common (Part A) answers, available once the questionnaire is locked.
+// Read-only view of the common (Part A) answers, on the same page the customer filled in.
 export function qViewCommon() {
-  const c = applicationData.questionnaire.common || {};
-  const deal = applicationData.deal || {};
-  const customer = applicationData.customer || {};
-  const row = (label, value) => `<div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)"><div style="width:190px;flex-shrink:0;color:var(--muted);font-size:13px">${escapeHtml(label)}</div><div style="font-weight:600;font-size:13px;white-space:pre-wrap">${escapeHtml(value || "—")}</div></div>`;
-  const name = `${customer.firstName || ""} ${customer.lastName || ""}`.trim();
-  const dates = deal.travelDateFrom || deal.travelDateTo ? `${deal.travelDateFrom || "??"} → ${deal.travelDateTo || "??"}` : "";
-  const services = (deal.serviceBasket || []).map((x) => x.name).filter(Boolean).join(", ");
-  const isCorporate = String(deal.applicationType || "").toLowerCase() === "corporate";
-  openWideModal("Case details (read-only)", `<div>
-    ${row("Primary applicant", name)}
-    ${row("Application type", deal.applicationType)}
-    ${row("Destination", deal.destination)}
-    ${row("Travel dates", dates)}
-    ${row("Services", services)}
-    ${isCorporate ? row("Company name", c.companyName) + row("GST / Registration number", c.gstNumber) : ""}
-    ${row("Note for consultant", c.consultantNotes)}
-    <p style="color:var(--muted);font-size:12px;margin:12px 0 0">These details are locked because the questionnaire has been submitted. Contact your case officer to make corrections.</p></div>`);
+  qState.lockedCommon = true;
+  qState.lockedView = false;
+  rerenderQuestionnaire();
+  window.scrollTo(0, 0);
+}
+
+export function qExitLockedView() {
+  qState.lockedCommon = false;
+  qState.lockedView = false;
+  qState.viewMode = "auto";
+  rerenderQuestionnaire();
 }
 
 export function qGoToCommon() {
@@ -828,6 +824,19 @@ export async function qViewAnswers(familyId) {
   // answers must come from their Creator record, never from the draft.
   const qHtml = unit && familyId === getPortalUserFamilyId() ? buildAnswersHtmlFromQState(unit, unitName) : null;
   if (qHtml) {
+    if (applicationData.stepStatus.questionnaireCompleted) {
+      const idx = Math.max(0, units.indexOf(unit));
+      qState.lockedCommon = false;
+      qState.lockedView = true;
+      qState.viewMode = "form";
+      qState.activeUnitIndex = idx;
+      qState.activeTravellerIndex = 0;
+      qState.currentSection = 0;
+      qState.completedSections = qQuestionnaireSectionOrder();
+      rerenderQuestionnaire();
+      window.scrollTo(0, 0);
+      return;
+    }
     openWideModal(`Questionnaire — ${escapeHtml(unitName)}`, qHtml);
     return;
   }
@@ -1339,8 +1348,56 @@ export function qResetLink(familyId) {
   rerenderQuestionnaire();
 }
 
-    // ── renderQuestionnaireHTML (source 2966-4040) — returns HTML ──
+    // ── Locked (read-only) views ──
+    // A submitted questionnaire is shown on the same pages the customer filled in,
+    // but locked: the answer areas are made inert and the submit buttons are hidden.
+    function qLockHtml(html, title) {
+      let locked = String(html).replace(/class="q-sec-body"/g, 'class="q-sec-body" inert');
+      if (qState.lockedCommon) locked = locked.replace(/class="panel-body"/g, 'class="panel-body" inert');
+      return `<style>
+        .q-locked-view .q-sec-body[inert], .q-locked-view .panel-body[inert]{opacity:.96;filter:saturate(.9)}
+        .q-locked-view .q-sec-body[inert] input, .q-locked-view .q-sec-body[inert] textarea, .q-locked-view .q-sec-body[inert] select{background:#f3f6fa !important;color:#334155 !important;cursor:default}
+        .q-locked-view .submit-q, .q-locked-view button[onclick^="qSubmitCommon"], .q-locked-view button[onclick^="qSubmitFinal"], .q-locked-view button[onclick^="qAdvanceTraveller"]{display:none !important}
+      </style>
+      <div class="q-locked-view">
+        <div class="notice teal" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div><strong>&#x1F512; ${escapeHtml(title)} &mdash; submitted, read-only.</strong> You can look through every page, but nothing can be changed. Contact your case officer to make corrections.</div>
+          <button class="btn ghost" type="button" style="padding:6px 14px;font-size:13px" onclick="qExitLockedView()">&#x2190; Back to questionnaire</button>
+        </div>
+        ${qLockTravellerTabs()}
+        ${locked}
+      </div>`;
+    }
+
+    function qLockTravellerTabs() {
+      if (!qState.lockedView) return "";
+      const unit = deriveQuestionnaireUnits()[qState.activeUnitIndex];
+      const list = unit ? unit.travellers : [];
+      if (list.length <= 1) return "";
+      const tabs = list.map((t, i) => {
+        const on = i === qState.activeTravellerIndex;
+        const name = `${t.firstName || ""} ${t.lastName || ""}`.trim() || t.type || `Traveller ${i + 1}`;
+        return `<button type="button" class="btn${on ? " primary" : " ghost"}" style="font-size:13px;font-weight:700;padding:8px 18px;cursor:pointer" onclick="qLockSwitchTraveller(${i})">${escapeHtml(name)}</button>`;
+      }).join("");
+      return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px"><span style="font-size:12px;font-weight:700;color:var(--muted)">Viewing answers for:</span>${tabs}</div>`;
+    }
+
+    function qLockSwitchTraveller(idx) {
+      qState.activeTravellerIndex = idx;
+      qState.currentSection = 0;
+      qState.completedSections = qQuestionnaireSectionOrder();
+      rerenderQuestionnaire();
+      window.scrollTo(0, 0);
+    }
+
     function renderQuestionnaireHTML() {
+      if (qState.lockedCommon) return qLockHtml(renderCommonQuestionnaireHTML(), "Case details");
+      const html = renderQuestionnaireHTMLInner();
+      return qState.lockedView ? qLockHtml(html, "Your questionnaire answers") : html;
+    }
+
+    // ── renderQuestionnaireHTML (source 2966-4040) — returns HTML ──
+    function renderQuestionnaireHTMLInner() {
   // Show Part A (common questions) until explicitly submitted
   if (!applicationData.questionnaire.common?.submitted) {
     return renderCommonQuestionnaireHTML();
@@ -1350,7 +1407,7 @@ export function qResetLink(familyId) {
    * A submitted questionnaire is permanently read-only for portal customers.
    * Do not render its editable controls again.
    */
-  if (applicationData.stepStatus.questionnaireCompleted) {
+  if (applicationData.stepStatus.questionnaireCompleted && !qState.lockedView) {
     // Show the per-unit overview (which displays each traveller's Submitted status)
     // rather than a flat locked panel — the user can still see who submitted what.
     return renderUnitOverviewHTML(deriveQuestionnaireUnits());
@@ -2786,6 +2843,7 @@ markAutoSavePending();
     }
 
     function qGoNext(fromId, toId) {
+      if (qState.lockedView) { qGoPrev(null, toId); document.querySelectorAll(".qpill.active").forEach(p => p.classList.remove("active")); const lp = document.getElementById(`qpill-${toId}`); if (lp) { lp.classList.remove("locked"); lp.classList.add("active"); } return true; }
       const validationError = validateQuestionnaireSection(fromId);
       if (validationError) {
         qState.validationSection = fromId;
@@ -2833,7 +2891,7 @@ markAutoSavePending();
     // Section tabs: open any section already reached (locked ones stay closed).
     function qJumpSection(id) {
       const pill = document.getElementById(`qpill-${id}`);
-      if (!pill || pill.classList.contains("locked")) return;
+      if (!pill || (pill.classList.contains("locked") && !qState.lockedView)) return;
       document.querySelectorAll(".qpill.active").forEach(p => p.classList.remove("active"));
       if (!pill.classList.contains("done")) pill.classList.add("active");
       qGoPrev(null, id);
@@ -3132,7 +3190,7 @@ markAutoSavePending();
     }
 
 export {
-  qState, isQuestionnaireChild, renderQuestionnaireHTML, validateQuestionnaireForCreator,
+  qState, isQuestionnaireChild, renderQuestionnaireHTML, qLockSwitchTraveller, validateQuestionnaireForCreator,
   qSelOpt, qTogOpt, qTogMulti, qHandleMultiDep, qSetField, qSetTravelDate,
   qFinSel, qFinTogFunding, qFinTogM, qFinSetField, qTieTogM, qChiSel, qHistSel,
   qHistSetField, qHandleDep, qGoNext, qGoPrev, qJumpSection, qToggleConsent, qSubmitFinal, qAdvanceTraveller, qIsBlank,
