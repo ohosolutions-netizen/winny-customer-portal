@@ -1660,7 +1660,7 @@ if (finance) {
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${pct}%"></div></div>
               <div class="cifx-mc-pct">${pct}% complete</div>
               ${canSendLink
-                ? `<button type="button" class="btn" style="margin-top:8px;font-size:12px;padding:5px 10px" onclick="event.stopPropagation();cifSendLink('${t.id}',this)">&#x2709;&#xFE0F; Send CIF Link</button>`
+                ? `<button type="button" class="btn primary" style="margin-top:10px;width:100%;font-weight:800" onclick="event.stopPropagation();cifSendLink('${t.id}',this)">&#x2709;&#xFE0F; Send CIF link to ${escapeHtml(t.firstName || "traveller")}</button>`
                 : (instance?.type === "uk" ? `<span style="font-size:11px;color:var(--cx-muted);margin-top:6px;display:block">CRM sync needed to send a link</span>` : "")}
             </div>`;
           }).join("")}
@@ -3425,7 +3425,7 @@ const traveller = travellers.find(t => t.id === travId);
           <div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>${state.externalCif ? "Please check the pre-filled details, complete the rest and submit." : "Complete a full CIF for each traveller. Save each person separately — one traveller's progress never blocks another's."}</p></div></div>
           <div class="panel-body">
             ${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
-            <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(travName)}</strong> — ${overallPct}% complete${cifIsInstanceSaved(travId, instance.id) ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}. Switch categories below — every section stays filled in as you move between them.</div>
+            <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(travName)}</strong> — ${overallPct}% complete${cifIsInstanceSaved(travId, instance.id) ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}. Switch categories below — every section stays filled in as you move between them.</div>${cifShareBanner(travId, travName)}
             <div class="cifx-cattabs">${catTabsHtml}</div>
             <div class="cifx-stack">${sectionsHtml}</div>
             ${(() => {
@@ -4253,9 +4253,8 @@ async function completeCIF() {
             }
             // Creator checkbox fields need arrays; a small number of non-checkbox fields
             // (text/dropdown) need comma-separated strings instead. List the exceptions here.
-            const CREATOR_STRING_FIELDS = new Set([
-              "Expenses_Bearing",
-            ]);
+            // Expenses_Bearing is a Creator checkbox field now (type 14), so it takes an array like the rest.
+            const CREATOR_STRING_FIELDS = new Set([]);
             payload[key] = CREATOR_STRING_FIELDS.has(key) ? validated.join(",") : validated;
             return;
           }
@@ -6252,6 +6251,17 @@ if (instance?.type === "schengen") {
     // Legacy helpers kept for compatibility
     function removeCountryTag(path, country) { cmsRemove(path, country); }
     function refreshCountryTags() {}
+
+// Dark banner with a white button so the share action stands out from the light form.
+function cifShareBanner(travId, name) {
+  const t = (applicationData.deal.travellers || []).find((x) => x.id === travId);
+  if (state.externalCif || !t?.crmId || !applicationData.deal.crmDealId) return "";
+  const first = escapeHtml(t.firstName || name || "traveller");
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:14px 0;padding:16px 18px;border-radius:14px;background:linear-gradient(135deg,#0b2a6b,#0f766e);color:#fff;box-shadow:0 10px 24px rgba(11,42,107,.22)">
+    <div><div style="font-weight:800;font-size:15px">Let ${escapeHtml(name)} fill in this form</div>
+    <div style="font-size:12px;opacity:.88;margin-top:3px">We email them a secure link with the details already filled in.</div></div>
+    <button type="button" class="btn" style="background:#fff;color:#0b2a6b;font-weight:800;border-color:#fff;padding:10px 20px" onclick="cifSendLink('${travId}',this)">&#x2709;&#xFE0F; Send CIF link to ${first}</button></div>`;
+}
 
 // Creator emails the link to the address CRM holds for this traveller; the portal never sees the link.
 async function cifSendLink(travId, button) {
