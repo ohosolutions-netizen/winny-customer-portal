@@ -111,7 +111,13 @@ export default function TermsPane() {
     let changed = false;
     reqs.forEach((req) => {
       const record = getTermsAcceptance(req);
-      if (req.eligibleAdults.length > 0 && !record.accepted) {
+      const applicantIdsAll = new Set((req.travellers || []).map((t) => t.id));
+      const allApplicantsAdult = (req.travellers || []).length > 0 &&
+        (req.travellers || []).every((t) => isAdultTraveller(t));
+      // An agreement for adults only must be accepted by one of those adults, even if a
+      // wrong acceptor (e.g. the primary applicant) was saved or restored earlier.
+      const wrongAcceptor = allApplicantsAdult && !!record.acceptorId && !applicantIdsAll.has(record.acceptorId);
+      if (req.eligibleAdults.length > 0 && (!record.accepted || wrongAcceptor)) {
         // Prefer an adult who is actually travelling to this country, so a couple split
         // across two countries each accept their own agreement.
         const applicantIds = new Set((req.travellers || []).map((t) => t.id));
@@ -147,13 +153,15 @@ export default function TermsPane() {
     const reqs = getTermsRequirements();
     let changed = false;
 
-    const autoRestore = (key, familyId, familyLabel, country) => {
+    const autoRestore = (key, familyId, familyLabel, country, applicants) => {
       const existing = (applicationData.deal.termsAcceptances || {})[key] || {};
       if (existing.accepted) return;
       const primary = allTravellers.find(
         (t) => (t.familyId || "family-1") === familyId && t.type === "Primary Applicant"
       );
       if (!primary || !primary.agreementSigned) return;
+      // Only restore when the primary applicant is actually travelling to this country.
+      if (applicants && applicants.length && !applicants.some((t) => t.id === primary.id)) return;
       const fullName = `${primary.firstName || ""} ${primary.lastName || ""}`.trim();
       if (!applicationData.deal.termsAcceptances) applicationData.deal.termsAcceptances = {};
       applicationData.deal.termsAcceptances[key] = {
@@ -168,7 +176,7 @@ export default function TermsPane() {
       changed = true;
     };
 
-    reqs.forEach((req) => autoRestore(req.key, req.familyId, req.familyLabel, req.country));
+    reqs.forEach((req) => autoRestore(req.key, req.familyId, req.familyLabel, req.country, req.travellers));
     for (const sf of getSignatureOnlyFamilies()) {
       autoRestore(termsAcceptanceKey(sf.id, GENERIC_AGREEMENT_COUNTRY), sf.id, sf.label, GENERIC_AGREEMENT_COUNTRY);
     }
