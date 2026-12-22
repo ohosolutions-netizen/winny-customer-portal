@@ -593,6 +593,10 @@ ${sigBlock()}
       applicationData.deal.agreementHtmlByCountry = Object.fromEntries(
         parts.map((part) => [part.country, part.html])
       );
+      // Which name each country's text was written with, so a second family's card can swap in its own applicant.
+      applicationData.deal.agreementClientNameByCountry = Object.fromEntries(
+        parts.map((part) => [part.country, clientNameForCountry(part.country)])
+      );
 
       // Build a personalised agreement for EACH adult traveller by substituting
       // their name in place of the primary applicant's name in the country HTML.

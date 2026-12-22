@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { applicationData } from "../../store/runtime.js";
-import { formatCurrency } from "../../lib/utils.js";
+import { formatCurrency, escapeHtml } from "../../lib/utils.js";
 import { requestRender } from "../../lib/ui.js";
 import { setUSAAddons } from "../../core/deal.js";
 import { saveDraft } from "../../core/drafts.js";
@@ -51,6 +51,16 @@ function agreementForCountry(agreementMap, country, requirementCount) {
   return "";
 }
 
+// The country text is written for one applicant; show each family's own primary applicant instead.
+function agreementForFamily(html, requirement) {
+  const original = (applicationData.deal.agreementClientNameByCountry || {})[requirement.country];
+  const people = requirement.travellers || [];
+  const lead = people.find((t) => t.type === "Primary Applicant") || people[0];
+  const name = lead ? `${lead.firstName || ""} ${lead.lastName || ""}`.trim() : "";
+  if (!html || !original || !name || original === name) return html;
+  return html.split(escapeHtml(original)).join(escapeHtml(name));
+}
+
 export default function TermsPane() {
   const requirements = getTermsRequirements();
   const agreementMap = applicationData.deal.agreementHtmlByCountry || {};
@@ -67,7 +77,7 @@ export default function TermsPane() {
     const missingAgreement = requirements.some((requirement) =>
       !agreementForCountry(agreementMap, requirement.country, requirements.length)
     );
-    if (missingAgreement || !applicationData.deal.agreementHtml) fetchAgreement();
+    if (missingAgreement || !applicationData.deal.agreementHtml || !applicationData.deal.agreementClientNameByCountry) fetchAgreement();
     // Agreement generation is synchronous; dependencies refresh country and USA variants.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countriesKey, hasUSADate, hasPremium]);
@@ -274,7 +284,7 @@ export default function TermsPane() {
                     : agreementDetails(requirement.country, hasUSADate, hasPremium);
                   const agreementHtml = isGeneric
                     ? (applicationData.deal.agreementHtml || "")
-                    : agreementForCountry(agreementMap, requirement.country, requirements.length);
+                    : agreementForFamily(agreementForCountry(agreementMap, requirement.country, requirements.length), requirement);
                   const displayCountry = isGeneric ? "Service Agreement" : requirement.country;
                   const complete = !!(record.acceptorId && record.accepted && String(record.signature || "").trim());
                   const applicantNames = requirement.travellers
