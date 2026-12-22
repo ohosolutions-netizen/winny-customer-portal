@@ -145,7 +145,7 @@ function cifNormalizeCountry(country) {
             || instances.find(i => i.type === sub.type);
           if (!target || !sub.ids || !Object.keys(sub.ids).length) return;
           if (!applicationData.cifRecords[traveller.id][target.id]) {
-            applicationData.cifRecords[traveller.id][target.id] = { ids: Object.assign({}, sub.ids), status: "saved", savedAt: "", viaLink: true };
+            applicationData.cifRecords[traveller.id][target.id] = { ids: Object.assign({}, sub.ids), status: "saved", savedAt: "", viaLink: true, submittedOn: sub.submittedOn || "" };
           }
         });
         const ukTarget = instances.find(instance => instance.type === "uk");
@@ -1666,7 +1666,7 @@ if (finance) {
               <div class="cifx-mc-top">
                 <div class="cifx-mc-av ${avClass}">${escapeHtml(initials)}</div>
                 <div style="flex:1"><div class="cifx-mc-name">${escapeHtml(name)}</div><div class="cifx-mc-role">${escapeHtml(t.type || "Traveller")}</div></div>
-                <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0">${saved ? (viaLink ? "&#x2713; Submitted by traveller" : "&#x2713; Saved") : "Not saved"}</span>
+                <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0;white-space:nowrap"${viaLink ? ' title="Submitted by the traveller via the emailed link"' : ""}>${saved ? (viaLink ? "&#x2713; Submitted" : "&#x2713; Saved") : "Not saved"}</span>
               </div>
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${viaLink ? 100 : pct}%"></div></div>
               <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
@@ -3296,7 +3296,7 @@ const traveller = travellers.find(t => t.id === travId);
 
       qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>Complete and save this destination form separately for every traveller.</p></div></div>
         <div class="panel-body">${cifRenderDestinationTabs(instances)}${cifRenderOverview(instance)}
-          <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(name)}</strong> — ${progress}% complete${saved ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}.</div>
+          <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(name)}</strong> — ${cifProgressNote(travId, instance.id, progress, saved)}.</div>
           ${instance.definition.stages.length > 1 ? `<div class="cifx-cattabs">${stageTabs}</div>` : ""}
           ${categoryTabsHtml}
           <div class="cifx-stack">${fieldsBodyHtml}</div>
@@ -3433,7 +3433,7 @@ const traveller = travellers.find(t => t.id === travId);
           <div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>${state.externalCif ? "Please check the pre-filled details, complete the rest and submit." : "Complete a full CIF for each traveller. Save each person separately — one traveller's progress never blocks another's."}</p></div></div>
           <div class="panel-body">
             ${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
-            <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(travName)}</strong> — ${overallPct}% complete${cifIsInstanceSaved(travId, instance.id) ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}. Switch categories below — every section stays filled in as you move between them.</div>${cifShareBanner(travId, travName)}
+            <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(travName)}</strong> — ${cifProgressNote(travId, instance.id, overallPct, cifIsInstanceSaved(travId, instance.id))}. Switch categories below — every section stays filled in as you move between them.</div>${cifShareBanner(travId, travName)}
             <div class="cifx-cattabs">${catTabsHtml}</div>
             <div class="cifx-stack">${sectionsHtml}</div>
             ${(() => {
@@ -6261,14 +6261,26 @@ if (instance?.type === "schengen") {
     function refreshCountryTags() {}
 
 // Dark banner with a white button so the share action stands out from the light form.
+// "45% complete · Saved" for portal work; a plain "submitted by the traveller" once they used the link.
+function cifProgressNote(travId, instanceId, pct, saved) {
+  const rec = cifRecordState(travId, instanceId);
+  if (rec?.viaLink) {
+    const when = rec.submittedOn ? " on " + escapeHtml(rec.submittedOn) : "";
+    return `<strong style="color:var(--cx-green)">&#x2713; Submitted by the traveller via the emailed link${when}</strong>`;
+  }
+  return `${pct}% complete${saved ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}`;
+}
+
 function cifShareBanner(travId, name) {
   const t = (applicationData.deal.travellers || []).find((x) => x.id === travId);
   if (state.externalCif || !t?.crmId || !applicationData.deal.crmDealId) return "";
   const first = escapeHtml(t.firstName || name || "traveller");
+  const rec = cifRecordState(travId, state.activeCifInstance);
+  const viaLink = Boolean(rec?.viaLink);
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:14px 0;padding:16px 18px;border-radius:14px;background:linear-gradient(135deg,#0b2a6b,#0f766e);color:#fff;box-shadow:0 10px 24px rgba(11,42,107,.22)">
-    <div><div style="font-weight:800;font-size:15px">Let ${escapeHtml(name)} fill in this form</div>
-    <div style="font-size:12px;opacity:.88;margin-top:3px">We email them a secure link with the details already filled in.</div></div>
-    <button type="button" class="btn" style="background:#fff;color:#0b2a6b;font-weight:800;border-color:#fff;padding:10px 20px" onclick="cifSendLink('${travId}',this)">&#x2709;&#xFE0F; Send CIF link to ${first}</button></div>`;
+    <div><div style="font-weight:800;font-size:15px">${viaLink ? escapeHtml(name) + " has submitted this form" : "Let " + escapeHtml(name) + " fill in this form"}</div>
+    <div style="font-size:12px;opacity:.88;margin-top:3px">${viaLink ? "Filled in by the traveller through the emailed link. Send a new link only if they need to change something." : "We email them a secure link with the details already filled in."}</div></div>
+    <button type="button" class="btn" style="background:#fff;color:#0b2a6b;font-weight:800;border-color:#fff;padding:10px 20px" onclick="cifSendLink('${travId}',this)">&#x2709;&#xFE0F; ${viaLink ? "Resend" : "Send"} CIF link to ${first}</button></div>`;
 }
 
 // Creator emails the link to the address CRM holds for this traveller; the portal never sees the link.
