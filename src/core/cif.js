@@ -3326,7 +3326,7 @@ const traveller = travellers.find(t => t.id === travId);
         const primary = u.primaryTraveller || u.travellers[0] || {};
         const label = `${primary.firstName || ""} ${primary.lastName || ""}`.trim() || u.label;
         const active = u.familyId === activeFid;
-        return `<button class="btn${active ? " primary" : " ghost"}" type="button" style="font-size:12px;padding:4px 12px" onclick="cifSwitchFamilyUnit('${escapeHtml(u.familyId)}')">${escapeHtml(label)}</button>`;
+        return `<button class="btn${active ? " primary" : " ghost"}" type="button" style="font-size:13px;font-weight:700;padding:9px 20px;min-height:38px;cursor:pointer;${active ? "" : "background:#fff;border:1.5px solid #2563eb;color:#1d4ed8;"}" onclick="cifSwitchFamilyUnit('${escapeHtml(u.familyId)}')">${escapeHtml(label)}</button>`;
       }).join("");
       return `<div style="background:#f0f9ff;border:1px solid #bfdbfe;border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <span style="font-size:12px;font-weight:700;color:#1d4ed8;flex-shrink:0">&#x1F465; Viewing group:</span>
