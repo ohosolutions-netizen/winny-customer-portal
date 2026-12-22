@@ -1592,15 +1592,23 @@ if (isChildTraveller) {
         return `<div class="qpill ${cls}" id="qpill-${id}" onclick="qJumpSection('${id}')">${escapeHtml(sectionLabels[id])}</div>`;
       }).join("");
 
-      // Section 1 — Trip
+      // Section 1 — Trip. Display only: show the traveller being answered for their own
+      // countries, and list as companions only people going to one of those countries.
+      const _ownTripCountries = Array.isArray(activeTraveller.countries)
+        ? activeTraveller.countries.map(c => String(c).trim()).filter(Boolean) : [];
+      const tripCountries = _ownTripCountries.length ? countries.filter(c => _ownTripCountries.includes(c)) : countries;
+      const _sharesCountry = (t) => !_ownTripCountries.length ||
+        !Array.isArray(t.countries) || !t.countries.length ||
+        t.countries.some(c => _ownTripCountries.includes(String(c).trim()));
       const questionnaireTravellerSlots = [];
-      if (spouseTraveller) questionnaireTravellerSlots.push({ trav: spouseTraveller, relation: "Spouse" });
-      children.slice(0, 3).forEach((child, i) => questionnaireTravellerSlots.push({ trav: child, relation: `Child ${i + 1}` }));
+      if (spouseTraveller && _sharesCountry(spouseTraveller)) questionnaireTravellerSlots.push({ trav: spouseTraveller, relation: "Spouse" });
+      children.filter(_sharesCountry).slice(0, 3).forEach((child, i) => questionnaireTravellerSlots.push({ trav: child, relation: `Child ${i + 1}` }));
       allTravellers
         .filter(t =>
           t.id !== (primaryTraveller.id || "") &&
           (!spouseTraveller || t.id !== spouseTraveller.id) &&
-          !children.slice(0, 3).some(child => child.id === t.id)
+          !children.slice(0, 3).some(child => child.id === t.id) &&
+          _sharesCountry(t)
         )
         .forEach(t => {
           if (questionnaireTravellerSlots.length < 4) {
@@ -1608,7 +1616,7 @@ if (isChildTraveller) {
             questionnaireTravellerSlots.push({ trav: t, relation: ["Additional Traveller", "Co-Traveller", "additional traveller"].includes(_r) ? "" : _r });
           }
         });
-      const companionCount = allTravellers.filter(t => t.id !== (primaryTraveller.id || "")).length;
+      const companionCount = allTravellers.filter(t => t.id !== (primaryTraveller.id || "") && _sharesCountry(t)).length;
       const totalPeopleTravellingValue = companionCount === 0 ? "None" : String(Math.min(companionCount, 4));
       const travellerReadonlyRows = questionnaireTravellerSlots.length
         ? questionnaireTravellerSlots.map((slot, i) => {
@@ -1636,8 +1644,8 @@ if (isChildTraveller) {
         }
       }
 
-      const countryRows = countries.length
-        ? countries.map(c => {
+      const countryRows = tripCountries.length
+        ? tripCountries.map(c => {
             const td = (applicationData.questionnaire.travelDates || {})[c] || {};
             return `<div class="ctt-row"><div class="ctt-ctry">${escapeHtml(c)}</div>
               <div><input type="date" value="${escapeHtml(td.entry||"")}" onchange="qSetTravelDate('${escapeHtml(c)}','entry',this.value)"></div>
@@ -1661,7 +1669,7 @@ if (isChildTraveller) {
             <div class="q-blk">
               <div class="q-lbl">Which countries are you applying for? <span class="q-req">Required</span></div>
               <div class="q-sub">These should match the services you selected. This determines your document requirements.</div>
-              ${readOnlyCountryList("Applying for countries *", countries)}
+              ${readOnlyCountryList("Applying for countries *", tripCountries)}
             </div>
 
             <div class="q-blk">
