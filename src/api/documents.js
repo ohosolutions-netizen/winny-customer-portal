@@ -74,6 +74,17 @@ export function docGenerateLink(travellerId) {
   }
 }
 
+// One step: create the link if there is none yet, then email it to the traveller.
+export async function docSendLink(travellerId) {
+  const traveller = (applicationData.deal.travellers || []).find(
+    t => t.id === travellerId || t.crmId === travellerId
+  );
+  if (!traveller) return;
+  if (!traveller.email) { toast("No email on file for this traveller. Use Generate Link and copy it instead."); return; }
+  if (!traveller.docToken) docGenerateLink(travellerId);
+  await docEmailLink(travellerId);
+}
+
 export function docCopyLink(travellerId) {
   const traveller = (applicationData.deal.travellers || []).find(
     t => t.id === travellerId || t.crmId === travellerId
@@ -423,8 +434,11 @@ export function switchDocumentUnit(familyId) {
             if (!tok) return `
               <div style="margin-bottom:14px;padding:14px;background:#f0f9ff;border:1px solid #bfdbfe;border-radius:10px">
                 <div style="font-size:12.5px;font-weight:700;color:#1d4ed8;margin-bottom:6px">&#x1F517; Share Document Checklist</div>
-                <div style="font-size:12px;color:#475569;margin-bottom:10px">This traveller doesn't have portal access. Generate a link so they can upload their own documents directly.</div>
-                <button class="btn ghost" type="button" style="font-size:12.5px;padding:7px 13px" onclick="docGenerateLink('${escapeHtml(String(tid))}')">Generate Link</button>
+                <div style="font-size:12px;color:#475569;margin-bottom:10px">This traveller doesn't have portal access. Send them a secure link so they can upload their own documents directly.</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  ${_blockTrav?.email ? `<button class="btn primary" type="button" style="font-size:12.5px;padding:7px 14px" onclick="docSendLink('${escapeHtml(String(tid))}')">&#x2709;&#xFE0F; Send link to ${escapeHtml(_blockTrav?.firstName || "traveller")}</button>` : ""}
+                  <button class="btn ghost" type="button" style="font-size:12.5px;padding:7px 13px" onclick="docGenerateLink('${escapeHtml(String(tid))}')">Generate Link only</button>
+                </div>
               </div>`;
             return `
               <div style="margin-bottom:14px;padding:14px;background:#f0f9ff;border:1px solid #bfdbfe;border-radius:10px">
