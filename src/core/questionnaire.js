@@ -14,7 +14,7 @@ import { escapeHtml, setByPath } from "../lib/utils.js";
 import { markAutoSavePending, toast, openModal, openWideModal, showLoader, hideLoader } from "../lib/ui.js";
 import { saveDraft } from "./drafts.js";
 import { sendQuestionnaireEmail } from "../api/deal.js";
-import { submitQuestionnaire, fetchQCreatorRecord, checkExternalQuestionnaireSubmission, qRecordToTravellerAnswers } from "../api/questionnaire.js";
+import { submitQuestionnaire, fetchQCreatorRecord, checkExternalQuestionnaireSubmission, qRecordToTravellerAnswers, qRecordToTripAnswers } from "../api/questionnaire.js";
 import { SCHENGEN_COUNTRIES } from "../config/config.js";
 import { isAdultTraveller } from "./terms.js";
 
@@ -97,24 +97,75 @@ const UNIT_SHARED_KEYS = [
   "invitationLetter","inviterOccup","multiAnswers",
 ];
 
-function qSaveUnitSharedData(familyId) {
-  if (!familyId) return;
+function qSaveUnitSharedData(key) {
+  if (!key) return;
   if (!applicationData.questionnaire.unitShared) applicationData.questionnaire.unitShared = {};
   const snap = {};
   UNIT_SHARED_KEYS.forEach((k) => {
     const v = applicationData.questionnaire[k];
     snap[k] = Array.isArray(v) ? [...v] : (v && typeof v === "object" ? { ...v } : v);
   });
-  applicationData.questionnaire.unitShared[familyId] = snap;
+  applicationData.questionnaire.unitShared[key] = snap;
 }
 
-function qLoadUnitSharedData(familyId) {
-  if (!familyId) return;
-  const snap = (applicationData.questionnaire.unitShared || {})[familyId] || {};
+// Loads the trip answers stored under `key` into the flat fields. When this traveller has none yet,
+// they start as a copy of `fallbackKey`'s answers, narrowed to the countries this traveller is going to.
+function qLoadUnitSharedData(key, fallbackKey, ownCountries) {
+  if (!key) return;
+  const store = applicationData.questionnaire.unitShared || {};
+  let snap = store[key];
+  if (!snap && fallbackKey && store[fallbackKey]) {
+    snap = JSON.parse(JSON.stringify(store[fallbackKey]));
+    if (ownCountries && ownCountries.length) {
+      const base = String(snap.applyingCountries || "").split(",").map((c) => c.trim()).filter(Boolean);
+      const own = base.filter((c) => ownCountries.includes(c));
+      if (own.length) {
+        snap.applyingCountries = own.join(", ");
+        const dates = snap.travelDates || {};
+        snap.travelDates = Object.keys(dates).filter((c) => own.includes(c)).reduce((o, c) => { o[c] = dates[c]; return o; }, {});
+      }
+    }
+  }
+  snap = snap || {};
   UNIT_SHARED_KEYS.forEach((k) => {
     const def = (k === "purpose" || k === "inviter") ? [] : (k === "travelDates" || k === "multiAnswers") ? {} : "";
     applicationData.questionnaire[k] = snap[k] !== undefined ? snap[k] : def;
   });
+}
+
+// Every adult traveller keeps their own Your Trip / Inviter answers. The first traveller (and any
+// child, who is not asked these pages) uses the family's key; the others use "<family>::<travellerId>".
+function qSharedKeyFor(unit, travIdx) {
+  const t = unit && unit.travellers ? unit.travellers[travIdx] : null;
+  if (!unit || travIdx === 0 || !t || isQuestionnaireChild(t)) return unit ? unit.familyId : "";
+  return `${unit.familyId}::${t.id}`;
+}
+
+// Makes the flat trip fields belong to the given traveller: saves them under whoever had them
+// before, then loads (or pre-fills) the target's. Call it BEFORE changing qState.activeUnitIndex.
+function qActivateShared(units, unitIdx, travIdx) {
+  const q = applicationData.questionnaire;
+  const unit = units[unitIdx];
+  if (!unit) return;
+  const prevUnit = units[qState.activeUnitIndex];
+  const prevKey = q.activeSharedKey || (prevUnit ? prevUnit.familyId : "");
+  const key = qSharedKeyFor(unit, travIdx);
+  if (prevKey === key) { q.activeSharedKey = key; return; }
+  if (prevKey) qSaveUnitSharedData(prevKey);
+  const own = (unit.travellers[travIdx] && unit.travellers[travIdx].countries) || [];
+  qLoadUnitSharedData(key, key !== unit.familyId ? unit.familyId : "", own);
+  q.activeSharedKey = key;
+}
+
+// Outside the form the flat fields hold the family's (first traveller's) answers again.
+function qRestoreFamilyShared() {
+  const q = applicationData.questionnaire;
+  const key = q.activeSharedKey;
+  if (!key || key.indexOf("::") < 0) return;
+  const fam = key.split("::")[0];
+  qSaveUnitSharedData(key);
+  qLoadUnitSharedData(fam);
+  q.activeSharedKey = fam;
 }
 
 // ── qState ─────────────────────────────────────────────────────────────────
@@ -127,6 +178,7 @@ function qLoadUnitSharedData(familyId) {
   lockedView: false,        // true → show the submitted form pages read-only
   lockedCommon: false,      // true → show the common questions page read-only
   hydratedIds: [],          // travellers whose answers were loaded from their Creator record for the locked view
+  hydratedTripKeys: [],     // their trip/inviter answers, loaded the same way
   privateIds: [],           // travellers who submitted via link and whose answers cannot be read here
   viewMode: "auto",         // "auto" → overview for multi-unit, form for single-unit; "form" → force form
 };
@@ -136,18 +188,14 @@ export function qStartUnit(idx) {
   const units = deriveQuestionnaireUnits();
   if (idx < 0 || idx >= units.length) return;
 
-  // Save the active unit's shared trip-level data before switching
-  const currentUnit = units[qState.activeUnitIndex];
-  if (currentUnit && units.length > 1) qSaveUnitSharedData(currentUnit.familyId);
+  // Save the previous traveller's trip answers and load this unit's first traveller's
+  qActivateShared(units, idx, 0);
 
   qState.activeUnitIndex = idx;
   qState.activeTravellerIndex = 0;
   qState.viewMode = "form";
   qState.currentSection = 0;
   qState.completedSections = [];
-
-  // Load the target unit's shared data (or defaults for a fresh unit)
-  if (units.length > 1) qLoadUnitSharedData(units[idx].familyId);
 
   // Stamp first-started time on primary traveller for "in progress" tracking
   const targetUnit = units[idx];
@@ -165,7 +213,7 @@ export function qStartUnit(idx) {
 export function qBackToOverview() {
   const units = deriveQuestionnaireUnits();
   const currentUnit = units[qState.activeUnitIndex];
-  if (currentUnit && units.length > 1) qSaveUnitSharedData(currentUnit.familyId);
+  if (currentUnit) qSaveUnitSharedData(applicationData.questionnaire.activeSharedKey || currentUnit.familyId);
   qState.viewMode = "auto";
   rerenderQuestionnaire();
 }
@@ -175,16 +223,12 @@ export function qStartTraveller(unitIdx, travIdx) {
   if (unitIdx < 0 || unitIdx >= units.length) return;
   const unit = units[unitIdx];
   if (!unit || travIdx < 0 || travIdx >= unit.travellers.length) return;
-  const currentUnit = units[qState.activeUnitIndex];
-  if (currentUnit && units.length > 1 && qState.activeUnitIndex !== unitIdx) {
-    qSaveUnitSharedData(currentUnit.familyId);
-  }
+  qActivateShared(units, unitIdx, travIdx);
   qState.activeUnitIndex = unitIdx;
   qState.activeTravellerIndex = travIdx;
   qState.viewMode = "form";
   qState.currentSection = 0;
   qState.completedSections = [];
-  if (units.length > 1) qLoadUnitSharedData(unit.familyId);
   const trav = unit.travellers[travIdx];
   if (trav && !trav.qStartedAt) {
     trav.qStartedAt = new Date().toISOString();
@@ -206,6 +250,7 @@ export function unitHasConsent(familyId) {
 
 // ── Unit overview panel ────────────────────────────────────────────────────
 function renderUnitOverviewHTML(units) {
+  qRestoreFamilyShared();
   // Restore unit completions from persisted submittedUnits (survives page reload).
   // Reset first so stale keys from a previously-loaded application don't linger.
   const persistedUnits = applicationData.questionnaire.submittedUnits || {};
@@ -746,6 +791,8 @@ export function qExitLockedView() {
   // Drop answers that were only loaded for viewing, so they are never saved into the draft.
   const q0 = applicationData.questionnaire || {};
   (qState.hydratedIds || []).forEach((id) => { ["finance", "history", "ties"].forEach((k) => { if (q0[k]) delete q0[k][id]; }); });
+  (qState.hydratedTripKeys || []).forEach((k) => { if (q0.unitShared) delete q0.unitShared[k]; });
+  qState.hydratedTripKeys = [];
   qState.hydratedIds = [];
   qState.privateIds = [];
   qState.lockedCommon = false;
@@ -837,6 +884,7 @@ export async function qViewAnswers(familyId) {
       qState.lockedCommon = false;
       qState.lockedView = true;
       qState.viewMode = "form";
+      qActivateShared(units, idx, 0);
       qState.activeUnitIndex = idx;
       qState.activeTravellerIndex = 0;
       qState.currentSection = 0;
@@ -869,6 +917,7 @@ export async function qViewAnswers(familyId) {
 async function qHydrateLinkSubmitted(unit, dealId) {
   const q = applicationData.questionnaire;
   qState.hydratedIds = [];
+  qState.hydratedTripKeys = [];
   qState.privateIds = [];
   for (const t of (unit?.travellers || [])) {
     if (isQuestionnaireChild(t)) continue;
@@ -895,6 +944,12 @@ async function qHydrateLinkSubmitted(unit, dealId) {
       if (!q.ties) q.ties = {};
       q.finance[t.id] = a.finance; q.history[t.id] = a.history; q.ties[t.id] = a.ties;
       qState.hydratedIds.push(t.id);
+      const tIdx = (unit.travellers || []).indexOf(t);
+      const tKey = qSharedKeyFor(unit, tIdx);
+      if (tIdx > 0 && tKey !== unit.familyId) {
+        if (!q.unitShared) q.unitShared = {};
+        if (!q.unitShared[tKey]) { q.unitShared[tKey] = qRecordToTripAnswers(rec); qState.hydratedTripKeys.push(tKey); }
+      }
     } else {
       qState.privateIds.push(t.id);
     }
@@ -1429,6 +1484,7 @@ export function qResetLink(familyId) {
     }
 
     function qLockSwitchTraveller(idx) {
+      qActivateShared(deriveQuestionnaireUnits(), qState.activeUnitIndex, idx);
       qState.activeTravellerIndex = idx;
       qState.currentSection = 0;
       qState.completedSections = qQuestionnaireSectionOrder();
@@ -1544,14 +1600,13 @@ const needsFamilyInviterPerson =
 let sections;
 if (isChildTraveller) {
   sections = ["sec-children", "sec-history"];
-} else if (isFirstTraveller) {
+} else {
+  // Every adult traveller answers their own trip and inviter pages.
   sections = [
     "sec-trip",
     ...(hasInviterPurpose ? ["sec-inviter"] : []),
     "sec-finance", "sec-occupation", "sec-assets", "sec-ties", "sec-history"
   ];
-} else {
-  sections = ["sec-finance", "sec-occupation", "sec-assets", "sec-ties", "sec-history"];
 }
       const totalSec = sections.length;
       const sectionLabels = {"sec-trip":"Your Trip","sec-inviter":"Inviter / Host","sec-finance":"Finances","sec-occupation":"Occupation","sec-assets":"Assets & Investments","sec-ties":"Home Country Ties","sec-children":"Children","sec-history":"Travel History"};
@@ -2519,7 +2574,7 @@ const finAssetBlocks = primaryFinanceTravellers.map(t => {
             ${!isFirstTraveller ? `
             <div class="notice blue" style="margin-bottom:16px">
               <strong>&#x1F464; Answering for: ${escapeHtml(activeTravellerName)}</strong>
-              <span>${escapeHtml(activeTraveller.type || "Traveller")} &mdash; traveller ${qState.activeTravellerIndex + 1} of ${_activeUnitTravellers.length}</span>
+              <span>${escapeHtml(activeTraveller.type || "Traveller")} &mdash; traveller ${qState.activeTravellerIndex + 1} of ${_activeUnitTravellers.length}. Your Trip and Inviter start from the first traveller's answers &mdash; change anything that is different for ${escapeHtml(activeTravellerName)}.</span>
             </div>` : ""}
             ${_activeUnit && _activeUnit.minorOnly ? `
             <div class="notice amber" style="margin-bottom:16px">
@@ -2986,7 +3041,7 @@ markAutoSavePending();
         }
       }
 
-      if (activeUnit) qSaveUnitSharedData(familyId);
+      if (activeUnit) qSaveUnitSharedData(applicationData.questionnaire.activeSharedKey || familyId);
 
       // Submit only the current traveller's record; submitQuestionnaire handles
       // "all travellers done → unit complete → all units done → step complete".
@@ -3009,8 +3064,14 @@ markAutoSavePending();
     }
 
     function qQuestionnaireCountries() {
-      return (applicationData.questionnaire.applyingCountries || applicationData.deal.destination || "")
+      const all = (applicationData.questionnaire.applyingCountries || applicationData.deal.destination || "")
         .split(",").map(s => s.trim()).filter(Boolean);
+      // Only the countries the traveller being answered for is going to.
+      const units = deriveQuestionnaireUnits();
+      const unit = units[qState.activeUnitIndex] || units[0];
+      const trav = unit ? unit.travellers[qState.activeTravellerIndex] : null;
+      const own = all.filter(c => ((trav && trav.countries) || []).includes(c));
+      return own.length ? own : all;
     }
 
     function qIsCanadaSelected() {
@@ -3039,14 +3100,11 @@ markAutoSavePending();
       const isFirst = qState.activeTravellerIndex === 0;
       const isChild = activeTrav ? isQuestionnaireChild(activeTrav) : false;
       if (isChild) return ["sec-children", "sec-history"];
-      if (isFirst) {
-        return [
-          "sec-trip",
-          ...(hasInviter ? ["sec-inviter"] : []),
-          "sec-finance", "sec-occupation", "sec-assets", "sec-ties", "sec-history"
-        ];
-      }
-      return ["sec-finance", "sec-occupation", "sec-assets", "sec-ties", "sec-history"];
+      return [
+        "sec-trip",
+        ...(hasInviter ? ["sec-inviter"] : []),
+        "sec-finance", "sec-occupation", "sec-assets", "sec-ties", "sec-history"
+      ];
     }
 
     function qSelectedKeys(multiAnswers, keys) {
@@ -3239,7 +3297,7 @@ markAutoSavePending();
           qState.activeTravellerIndex = i;
           for (const sectionId of qQuestionnaireSectionOrder()) {
             // Shared sections (trip/inviter) are only validated once (for first traveller)
-            if (i > 0 && (sectionId === "sec-trip" || sectionId === "sec-inviter")) continue;
+            if (onlyIndex === undefined && i > 0 && (sectionId === "sec-trip" || sectionId === "sec-inviter")) continue;
             const err = validateQuestionnaireSection(sectionId);
             if (err) { qState.validationSection = sectionId; return err; }
           }

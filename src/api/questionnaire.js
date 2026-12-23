@@ -408,8 +408,24 @@ async function saveQuestionnaire(familyId, travellerIndex) {
       };
     }
 
+    // Each traveller's record carries only the countries they are going to (and those countries' dates).
+    const ownCountries = applyingCountries.filter(c => (traveller.countries || []).includes(c));
+    const tCountries = ownCountries.length ? ownCountries : applyingCountries;
+    const tDates = tCountries.map(c => (q.travelDates || {})[c]).filter(d => d && d.entry);
+    const tEntryZoho = toZohoDate(tDates[0]?.entry || "");
+    const tExitZoho  = toZohoDate(tDates[tDates.length - 1]?.exit || "");
+    const tripOverrides = {
+      Applying_for_Country1: tCountries,
+      Applying_for_Country:  tCountries[0] || "",
+      Approx_Travel_Start_Date: tEntryZoho,
+      Approx_Travel_End_Date:   tExitZoho,
+      When_do_you_intend_to_travel:      !hasPreplanned ? tEntryZoho : "",
+      What_is_your_intended_travel_date:  hasPreplanned ? tEntryZoho : "",
+    };
+
     const recordData = {
       ...commonFields,
+      ...tripOverrides,
       Traveller_Type: travellerType,
       // Override Client_Name with this traveller's own name so the Deluge
       // document-requirement automation can link each record to the correct
@@ -1254,6 +1270,52 @@ function qRecordToTravellerAnswers(r) {
   return { finance, history, ties };
 }
 
-export { qRecordToTravellerAnswers };
+// ── qRecordToTripAnswers ────────────────────────────────────────────────────
+// The trip / inviter answers of one Creator record, in the shape the portal keeps per traveller
+// (applicationData.questionnaire.unitShared[key]). Inverse of the trip part of saveQuestionnaire.
+function qRecordToTripAnswers(r) {
+  const flat = (v) => {
+    if (v === null || v === undefined || v === "") return [];
+    const arr = Array.isArray(v) ? v : [v];
+    return arr.map(x => x && typeof x === "object" ? (x.display_value || x.value || "") : String(x)).map(x => String(x).trim()).filter(Boolean);
+  };
+  const text = (v) => flat(v).join(", ");
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const pickKey = (map, v) => { const n = norm(text(v)); return n ? (Object.keys(map).find(k => norm(map[k]) === n) || "") : ""; };
+  const keysOf = (map, v) => flat(v).map(x => Object.keys(map).find(k => norm(map[k]) === norm(x)) || "").filter(Boolean);
+  const isoDate = (v) => {
+    const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(text(v));
+    if (!m) return "";
+    const mon = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(m[2].toLowerCase());
+    return mon < 0 ? "" : `${m[3]}-${String(mon + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  };
+  const countries = flat(r.Applying_for_Country1);
+  if (!countries.length && text(r.Applying_for_Country)) countries.push(text(r.Applying_for_Country));
+  const entry = isoDate(r.Approx_Travel_Start_Date) || isoDate(r.What_is_your_intended_travel_date) || isoDate(r.When_do_you_intend_to_travel);
+  const exit = isoDate(r.Approx_Travel_End_Date);
+  const travelDates = {};
+  if (countries.length && (entry || exit)) {
+    travelDates[countries[0]] = { entry, exit: countries.length === 1 ? exit : "" };
+    if (countries.length > 1) travelDates[countries[countries.length - 1]] = { entry: "", exit };
+  }
+  const yes = (v) => { const t = text(v).toLowerCase(); return t === "yes" ? "yes" : t === "no" ? "no" : ""; };
+  return {
+    applyingCountries: countries.join(", "),
+    purpose: keysOf(purposeMap, r.What_is_the_purpose_of_your_visit),
+    purposeOther: text(r.Please_describe_your_exact_purpose_of_visit),
+    functionType: pickKey(functionTypeMap, r.Please_indicate_the_type_of_function_you_will_attend),
+    maritalStatus: pickKey(maritalStatusMap, r.Marital_Status),
+    arrangements: yes(r.Do_you_have_specific_travel_plans_or_a_pre_planned_itinerary),
+    travelDates,
+    inviter: keysOf(inviterMap, r.Who_is_inviting_you),
+    inviterRelation: pickKey(inviterRelationMap, r.Is_the_inviter_related_to_you_directly_or_through_your_spouse),
+    inviterStatus: pickKey(inviterStatusMap, r.What_is_the_inviter_s_immigration_status),
+    invitationLetter: yes(r.Do_you_have_or_will_you_have_invitation_letter_for_your_visit),
+    inviterOccup: pickKey(inviterOccupMap, r.What_is_your_inviter_s_current_occupation),
+    multiAnswers: {},
+  };
+}
+
+export { qRecordToTravellerAnswers, qRecordToTripAnswers };
 
 export { submitQuestionnaire, saveQuestionnaire, checkExternalQuestionnaireSubmission, fetchQCreatorRecord };
