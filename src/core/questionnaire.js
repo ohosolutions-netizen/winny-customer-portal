@@ -932,7 +932,10 @@ async function qHydrateLinkSubmitted(unit, dealId) {
   for (const t of (unit?.travellers || [])) {
     if (isQuestionnaireChild(t)) continue;
     const has = (k) => q[k] && q[k][t.id] && Object.keys(q[k][t.id]).length > 0;
-    if (has("finance") || has("history")) continue;
+    // A traveller who filled in through their own link always has the Creator record as the source of
+    // truth, so it is re-read every time (the draft may hold an out-of-date copy of it).
+    const linkFilled = t.qFillMode === "link" && !!t.qToken;
+    if (!linkFilled && (has("finance") || has("history"))) continue;
     const first = String(t.firstName || "").trim().toLowerCase();
     let rec = null;
     // Match by the traveller's own ids (never by name): the server files each consented record
@@ -960,7 +963,7 @@ async function qHydrateLinkSubmitted(unit, dealId) {
       const tKey = qSharedKeyFor(unit, tIdx);
       if (tIdx > 0 && tKey !== unit.familyId) {
         if (!q.unitShared) q.unitShared = {};
-        if (!q.unitShared[tKey]) { q.unitShared[tKey] = qRecordToTripAnswers(rec); qState.hydratedTripKeys.push(tKey); }
+        if (!q.unitShared[tKey] || linkFilled) { q.unitShared[tKey] = qRecordToTripAnswers(rec); qState.hydratedTripKeys.push(tKey); }
       }
     } else {
       qState.privateIds.push(t.id);
