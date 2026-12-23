@@ -230,8 +230,9 @@ function cifNormalizeCountry(country) {
     }
 
     function cifRenderDestinationTabs(instances) {
-      const unitTravs = activeFamilyUnitTravellers();
+      const unitTravsAll = activeFamilyUnitTravellers();
       return `<div class="cifx-travtabs" style="margin-bottom:18px">${instances.map(instance => {
+        const unitTravs = cifInstanceTravellers(instance, unitTravsAll);
         const savedCount = unitTravs.filter(t => cifIsInstanceSaved(t.id, instance.id)).length;
         const active = instance.id === state.activeCifInstance;
         return `<button type="button" class="cifx-tabbtn ${active ? "on" : ""}" onclick="cifSwitchInstance('${instance.id}')">
@@ -1606,7 +1607,7 @@ if (finance) {
     // UK-only for now, matching the current build; a Schengen/multi-country
     // version of the route visual can be added once that phase starts.
     function cifRenderOverview(instance) {
-      const travellers = activeFamilyUnitTravellers();
+      const travellers = cifInstanceTravellers(instance);
       const destinations = (applicationData.questionnaire.applyingCountries || applicationData.deal.destination || "")
         .split(",").map(s => s.trim()).filter(Boolean);
       const rawPurpose = applicationData.questionnaire.purpose;
@@ -3186,7 +3187,7 @@ function cifSchengenFundingOptions(data) {
     }
 
     function cifRenderGeneric(instances, instance) {
-      const travellers = applicationData.deal.travellers;
+      const travellers = cifInstanceTravellers(instance, applicationData.deal.travellers);
       const travId = state.activeCifTraveller;
       const missing = instance.definition.stages.filter(stage => !state.cifMetadata[stage.form]);
       if (missing.length) {
@@ -3318,6 +3319,20 @@ const traveller = travellers.find(t => t.id === travId);
       return unit ? unit.travellers : all;
     }
 
+    // Only the travellers going to this instance's country need its CIF, so a couple split
+    // across two countries each fill just their own. Falls back to everyone when no
+    // country assignment exists (older data).
+    function cifInstanceTravellers(instance, list) {
+      const base = list || activeFamilyUnitTravellers();
+      if (!instance) return base;
+      const target = cifNormalizeCountry(instance.country).toLowerCase();
+      const assigned = base.some(t => Array.isArray(t.countries) && t.countries.length);
+      if (!assigned) return base;
+      const own = base.filter(t => Array.isArray(t.countries) &&
+        t.countries.some(c => cifNormalizeCountry(c).toLowerCase() === target));
+      return own.length ? own : base;
+    }
+
     function cifFamilyUnitBanner() {
       const units = deriveQuestionnaireUnits();
       if (units.length <= 1) return "";
@@ -3358,8 +3373,9 @@ const traveller = travellers.find(t => t.id === travId);
         qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-body"><div class="qn qn-amber">No destination countries were selected. Return to the questionnaire and select at least one country.</div></div></section>`;
         return;
       }
-      if (!state.activeCifTraveller || !travellers.some(t => t.id === state.activeCifTraveller)) state.activeCifTraveller = travellers[0].id;
       const instance = cifGetInstance(state.activeCifInstance);
+      const instTravs = cifInstanceTravellers(instance, travellers);
+      if (!state.activeCifTraveller || !instTravs.some(t => t.id === state.activeCifTraveller)) state.activeCifTraveller = instTravs[0].id;
       if (instance.type !== "uk") {
         cifRenderGeneric(instances, instance);
       } else {
@@ -3374,7 +3390,7 @@ const traveller = travellers.find(t => t.id === travId);
     }
 
     function renderUKCIF(instances, instance) {
-      const travellers = activeFamilyUnitTravellers();
+      const travellers = cifInstanceTravellers(instance);
       if (!travellers.length) {
         qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-body">
           <div class="qn qn-amber">No travellers found — go back to Step 1 to add travellers before filling the CIF.</div>
@@ -4024,7 +4040,7 @@ async function completeCIF() {
   const pending = [];
 
   instances.forEach(instance => {
-    travellers.forEach(traveller => {
+    cifInstanceTravellers(instance, travellers).forEach(traveller => {
       if (!cifIsInstanceSaved(traveller.id, instance.id)) {
         const name =
           `${traveller.firstName || ""} ${traveller.lastName || ""}`.trim() ||
@@ -6120,7 +6136,7 @@ if (instance?.type === "schengen") {
       const travellers = applicationData.deal.travellers;
       const results = {};
       for (const instance of cifDestinationInstances()) {
-        for (const t of travellers) {
+        for (const t of cifInstanceTravellers(instance, travellers)) {
           try {
             results[`${t.id}:${instance.id}`] = await saveCIFDataForTraveller(t.id, instance.id);
           } catch (error) {
