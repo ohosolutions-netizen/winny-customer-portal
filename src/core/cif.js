@@ -3119,6 +3119,8 @@ function cifSchengenFundingOptions(data) {
       if (cifIsCountrySelectorField(field)) {
         return cifSelectField(label, path, cifCountryOptions(getByPath(applicationData, path)), field.mandatory, false, false);
       }
+      // Money amounts that Creator stores as plain text: accept numbers only.
+      if (/^How_much_fund_available_in_your_saving_bank_account/i.test(field.link_name)) return cifTextField(label, path, "number", field.mandatory);
       return cifTextField(label, path, field.type === 3 ? "email" : "text", field.mandatory);
     }
 
@@ -4037,7 +4039,17 @@ function cifFindFieldsForServerError(travId, instance, rawMessage) {
   return { messages, matches };
 }
 // Switches to the right tab, paints the matching fields red and explains what Creator asked for.
+// Creator's raw replies (error codes, JSON) are for developers: log them to the console, show customers plain words.
+function cifFriendlyError(rawMessage) {
+  const raw = String(rawMessage || "");
+  try { console.error("[Winny] CIF error detail:", raw); } catch (e) { /* ignore */ }
+  const technical = /"code"\s*:|code\s*:?\s*\d{4}|Error at line|MaxLength|Invalid column|Schengen_Visitor_visa|UK_CIF_|Us_Form_|Australia_|\{|\}/i.test(raw);
+  if (!technical) return raw;
+  return "Some answers are missing or not in the right format. Please check your answers and try again.";
+}
+
 function cifHighlightServerError(travId, instance, rawMessage) {
+  try { console.error("[Winny] CIF server error:", rawMessage); } catch (e) { /* ignore */ }
   let found;
   try { found = cifFindFieldsForServerError(travId, instance, rawMessage); } catch (e) { console.warn("[Winny] Could not match the Creator error to a field:", e); return false; }
   if (!found.messages.length) return false;
@@ -4282,7 +4294,8 @@ async function cifSaveTraveller(travId) {
         } catch (error) {
           state.cifSaving = null;
           renderCIF();
-          openModal("Your CIF was not submitted", escapeHtml(error?.message || String(error)));
+          const detail = error?.message || String(error);
+          if (!cifHighlightServerError(travId, instance, detail)) openModal("Your CIF was not submitted", escapeHtml(cifFriendlyError(detail)));
         }
         return;
       }
@@ -4305,7 +4318,7 @@ async function cifSaveTraveller(travId) {
         toast(`${name}'s ${instance.country} CIF saved ✓`);
       } catch (error) {
         const detail = error?.message || String(error);
-        if (!cifHighlightServerError(travId, instance, detail)) toast(`Could not save ${name}'s CIF: ${detail}`);
+        if (!cifHighlightServerError(travId, instance, detail)) toast(`Could not save ${name}'s CIF: ${cifFriendlyError(detail)}`);
       } finally {
         state.cifSaving = null;
         renderCIF();
