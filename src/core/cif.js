@@ -1657,13 +1657,32 @@ if (finance) {
         const names = who.map(t => (t.firstName || "").trim() || "Traveller");
         const sub = td.entry ? `${td.entry}${td.exit ? " – " + td.exit : ""}${days ? " · " + days + (days === 1 ? " day" : " days") : ""}` : "Dates TBC";
         const whoLabel = !everyone && names.length ? (names.join(" & ") + " only") : "";
-        return { label: c, sub, whoLabel, sortKey: inT, idx, names, everyone };
+        return { label: c, sub, whoLabel, sortKey: inT, idx, names, everyone, days };
       }).sort((x, y) => (x.sortKey === null) - (y.sortKey === null) || (x.sortKey - y.sortKey) || (x.idx - y.idx));
       const routeStops = [
         { label: "India", sub: "Departure" },
         ...stopsByCountry,
         { label: "India", sub: "Return" }
       ];
+      // Schengen: the application goes to the consulate of the country with the longest stay;
+      // when that is a tie or unknown, to the country of first entry.
+      let consulateHint = "";
+      if (instance?.type === "schengen") {
+        const sch = stopsByCountry.filter(st => cifTypeForCountry(st.label) === "schengen" && st.sortKey !== null);
+        if (sch.length) {
+          const first = sch[0];
+          const withDays = sch.filter(st => st.days);
+          const maxDays = withDays.length ? Math.max(...withDays.map(st => st.days)) : 0;
+          const longest = withDays.filter(st => st.days === maxDays);
+          const file = longest.length === 1 ? longest[0] : first;
+          const why = sch.length === 1 ? "it is your only Schengen country"
+            : longest.length === 1 ? (longest[0] === first ? "it is the first entry and has the longest stay (" + maxDays + " days)" : "it has the longest stay (" + maxDays + " days)")
+            : "the longest stays are equal or unknown, so the first entry country applies";
+          consulateHint = "File the Schengen visa with the " + file.label + " consulate — " + why + ". First entry: " + first.label + (sch.length > 1 ? "; exit: " + sch[sch.length - 1].label : "") + ".";
+        } else {
+          consulateHint = "Add entry dates for your Schengen countries in the questionnaire to see which consulate to file with.";
+        }
+      }
       const joiners = stopsByCountry.filter(st => !st.everyone);
       const routeNote = joiners.length
         ? joiners.map(st => st.names.join(" & ") + " " + (st.names.length > 1 ? "travel" : "travels") + " to " + st.label + " only.").join(" ")
@@ -1674,6 +1693,7 @@ if (finance) {
           <div class="cifx-route-wrap">
             ${routeStops.map((stop, i) => `${i > 0 ? '<span class="cifx-route-arrow">&#x2192;</span>' : ""}<div class="cifx-route-stop"><strong>${escapeHtml(stop.label)}</strong><span>${escapeHtml(stop.sub)}</span>${stop.whoLabel ? `<span style="display:block;margin-top:2px;font-weight:600">${escapeHtml(stop.whoLabel)}</span>` : ""}</div>`).join("")}
           </div>
+          ${consulateHint ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#eef6ff;border:1px solid #cfe2ff;font-size:12.5px;color:var(--cx-navy)">&#x1F3DB;&#xFE0F; ${escapeHtml(consulateHint)}</div>` : ""}
           ${routeNote ? `<div style="margin-top:10px;font-size:12px;color:var(--cx-muted)">${escapeHtml(routeNote)}</div>` : ""}
         </div>` : "";
 

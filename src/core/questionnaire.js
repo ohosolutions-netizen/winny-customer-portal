@@ -1095,8 +1095,22 @@ function buildAnswersHtmlFromQState(unit, unitName) {
   const companions = unit.travellers.filter(t => t.id !== primary.id);
   const companionNames = companions.map(t => `${t.firstName || ""} ${t.lastName || ""}`.trim()).filter(Boolean);
 
+  // Planned route in travel order: India → each country (dates, days) → India.
+  const routeStops = Object.entries(travelDatesObj)
+    .filter(([c, d]) => d && d.entry && (unit.travellers || []).some(t => (t.countries || []).includes(c)))
+    .map(([c, d]) => {
+      const inT = Date.parse(d.entry + "T00:00:00"), outT = Date.parse((d.exit || "") + "T00:00:00");
+      const days = !Number.isNaN(inT) && !Number.isNaN(outT) && outT >= inT ? Math.round((outT - inT) / 86400000) + 1 : null;
+      return { c, d, inT, days };
+    })
+    .sort((a, b) => (Number.isNaN(a.inT) - Number.isNaN(b.inT)) || (a.inT - b.inT));
+  const plannedRoute = routeStops.length
+    ? ["India", ...routeStops.map(s => s.c + " (" + s.d.entry + (s.d.exit ? " – " + s.d.exit : "") + (s.days ? ", " + s.days + (s.days === 1 ? " day" : " days") : "") + ")"), "India"].join(" → ")
+    : "";
+
   const s1 = section("✈️", "Trip Details", "#f0fdf4", [
     row("Applying for (country / visa)", countries),
+    row("Planned route", plannedRoute),
     row("Purpose of visit", mapKeys(purposeKeys, purposeMap)),
     row("Exact purpose / description", purposeKeys.includes("other") ? (q.purposeOther || "") : ""),
     row("Pre-planned itinerary?", q.arrangements === "yes" ? "Yes" : q.arrangements === "no" ? "No" : ""),
