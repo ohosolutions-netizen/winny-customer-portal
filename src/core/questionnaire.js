@@ -887,7 +887,11 @@ export async function qViewAnswers(familyId) {
   // The draft only ever holds the portal user's own family, so another family's
   // answers must come from their Creator record, never from the draft.
   const qHtml = unit && familyId === getPortalUserFamilyId() ? buildAnswersHtmlFromQState(unit, unitName) : null;
-  if (qHtml) {
+  // A completed questionnaire always opens the full read-only pages, even when this draft holds no
+  // answers of its own (everyone filled in through emailed links): they are loaded from the
+  // Creator records by qHydrateLinkSubmitted below.
+  const openFullView = Boolean(unit && applicationData.stepStatus.questionnaireCompleted && dealId);
+  if (qHtml || openFullView) {
     if (applicationData.stepStatus.questionnaireCompleted) {
       await qHydrateLinkSubmitted(unit, dealId);
       const idx = Math.max(0, units.indexOf(unit));
