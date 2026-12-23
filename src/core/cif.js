@@ -73,21 +73,21 @@ function cifNormalizeCountry(country) {
         .replace(/^-+|-+$/g, "") || "general";
     }
 
+    // Every country any traveller in the active group is going to (independent of which
+    // traveller the questionnaire was last open for). Falls back to the questionnaire's list.
+    function cifUnitCountries() {
+      const unitTravs = activeFamilyUnitTravellers();
+      const unitCountries = [...new Set(
+        unitTravs.flatMap(t => Array.isArray(t.countries) ? t.countries : [])
+          .map(c => String(c).trim()).filter(Boolean)
+      )];
+      return unitCountries.length ? unitCountries : qQuestionnaireCountries();
+    }
+
     function cifDestinationInstances() {
-      // When multiple family units exist, scope to the active unit's travellers'
-      // assigned countries so each group only sees its own destination CIF(s).
-      const units = deriveQuestionnaireUnits();
-      let countryList;
-      if (units.length > 1) {
-        const unitTravs = activeFamilyUnitTravellers();
-        const unitCountries = [...new Set(
-          unitTravs.flatMap(t => Array.isArray(t.countries) ? t.countries : [])
-            .map(c => String(c).trim()).filter(Boolean)
-        )];
-        countryList = unitCountries.length ? unitCountries : qQuestionnaireCountries();
-      } else {
-        countryList = qQuestionnaireCountries();
-      }
+      // Scope to the active group's travellers' assigned countries, so each group sees its
+      // own destination CIF(s) and every traveller's country gets its tab.
+      const countryList = cifUnitCountries();
       const seen = new Set();
       return countryList.map(country => cifNormalizeCountry(country)).filter(country => {
         const key = country.toLowerCase();
@@ -1608,8 +1608,7 @@ if (finance) {
     // version of the route visual can be added once that phase starts.
     function cifRenderOverview(instance) {
       const travellers = cifInstanceTravellers(instance);
-      const destinations = (applicationData.questionnaire.applyingCountries || applicationData.deal.destination || "")
-        .split(",").map(s => s.trim()).filter(Boolean);
+      const destinations = cifUnitCountries();
       const rawPurpose = applicationData.questionnaire.purpose;
       const selectedPurposes = Array.isArray(rawPurpose)
         ? rawPurpose.filter(Boolean)
