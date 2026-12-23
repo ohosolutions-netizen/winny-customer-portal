@@ -2923,7 +2923,8 @@ const SCHENGEN_SHOWIF_MAP = {
   "Address_of_institute_you_are_currently_studying": { field:"What_is_your_current_occupation", contains:"Student" },
   "Please_describe_any_other_other_sources_of_income_employment_not_listed_above": { field:"What_is_your_current_occupation", contains:"Other" },
   "Do_your_ITRs_from_last_two_years_reflects_your_occupation": { field:"What_is_your_current_occupation", notContainsAny:["Student","Unemployed","Housewife"] },
-  "What_is_your_personal_annual_income": { field:"What_is_your_current_occupation", notContainsAny:["Student","Unemployed","Housewife"] },
+  // Never asked: Creator requires it, so it is filled from the salary / business / freelance earnings the traveller entered.
+  "What_is_your_personal_annual_income": { field:"What_is_your_current_occupation", in:["__never_shown__"] },
   "What_is_the_monthly_pension_amount": { field:"Do_you_currently_receive_pension", equals:"Yes" },
 
   // ── Assets / investments ──
@@ -4814,9 +4815,15 @@ async function completeCIF() {
       // Creator's Schengen form requires these two even for students, the unemployed and housewives, whom the
       // portal does not ask. Send an honest "none" so the form is accepted.
       if (instance.type === "schengen") {
-        const defaults = { "What_is_your_personal_annual_income": "0", "Do_your_ITRs_from_last_two_years_reflects_your_occupation": "I do not file ITR" };
+        const earned = ["What_is_your_present_annual_salary", "How_much_amount_you_earn_annually_from_business", "How_much_amount_you_earn_annually_from_freelancing_work"]
+          .filter((name) => cifGenericFieldVisible(instance, stage, data, name))
+          .reduce((sum, name) => sum + (parseFloat(String(data[name] ?? "").replace(/[^0-9.]/g, "")) || 0), 0);
+        const defaults = {
+          "What_is_your_personal_annual_income": String(Math.round(earned)).slice(0, 10),
+          "Do_your_ITRs_from_last_two_years_reflects_your_occupation": "I do not file ITR"
+        };
         Object.keys(defaults).forEach((name) => {
-          if (payload[name] === undefined && !cifGenericFieldVisible(instance, stage, data, name)) payload[name] = defaults[name];
+          if (!cifGenericFieldVisible(instance, stage, data, name) && (payload[name] === undefined || name === "What_is_your_personal_annual_income")) payload[name] = defaults[name];
         });
       }
       return payload;
