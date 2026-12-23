@@ -2889,11 +2889,11 @@ const SCHENGEN_SHOWIF_MAP = {
   "When_client_has_not_purchased_insurance": { field:"Have_you_purchased_travel_insurance_for_your_trip", equals:"No" },
 
   // ── Funding ──
-  "What_will_your_inviter_sponsor_cover_during_your_trip": { field:"How_will_you_be_funding_your_trip", equals:"My Inviter" },
-  "Name_of_sponsor": { field:"How_will_you_be_funding_your_trip", equals:"A Sponsor (Third party)" },
-  "Your_relationship_with_sponsor": { field:"How_will_you_be_funding_your_trip", equals:"A Sponsor (Third party)" },
-  "Occupation_of_Sponsor": { field:"How_will_you_be_funding_your_trip", equals:"A Sponsor (Third party)" },
-  "Sponsor_s_annual_income": { field:"How_will_you_be_funding_your_trip", equals:"A Sponsor (Third party)" },
+  "What_will_your_inviter_sponsor_cover_during_your_trip": { field:"How_will_you_be_funding_your_trip", contains:"My Inviter" },
+  "Name_of_sponsor": { field:"How_will_you_be_funding_your_trip", contains:"A Sponsor (Third party)" },
+  "Your_relationship_with_sponsor": { field:"How_will_you_be_funding_your_trip", contains:"A Sponsor (Third party)" },
+  "Occupation_of_Sponsor": { field:"How_will_you_be_funding_your_trip", contains:"A Sponsor (Third party)" },
+  "Sponsor_s_annual_income": { field:"How_will_you_be_funding_your_trip", contains:"A Sponsor (Third party)" },
 
   // ── Applicant occupation (multiselect) ──
   "Name_of_the_current_organisation_you_work_for": { field:"What_is_your_current_occupation", contains:"Employed (Job)" },
@@ -5858,10 +5858,12 @@ function cifValidateSchengen(data) {
   }
 
   // ── Funding ──
-  if (data.How_will_you_be_funding_your_trip === "My Inviter" && !hasValue(data.What_will_your_inviter_sponsor_cover_during_your_trip)) {
+  // Funding can have several options ticked at once, so test for membership, never equality.
+  const fundingHas = (option) => cifSchengenConditionMet(data, { field: "How_will_you_be_funding_your_trip", contains: option });
+  if (fundingHas("My Inviter") && !hasValue(data.What_will_your_inviter_sponsor_cover_during_your_trip)) {
     return cifSchengenFail("What_will_your_inviter_sponsor_cover_during_your_trip", "Please provide what your inviter will sponsor.");
   }
-  if (data.How_will_you_be_funding_your_trip === "A Sponsor (Third party)") {
+  if (fundingHas("A Sponsor (Third party)")) {
     if (!hasValue(data.Name_of_sponsor)) return cifSchengenFail("Name_of_sponsor", "Please enter sponsor name.");
     if (!hasValue(data.Your_relationship_with_sponsor)) return cifSchengenFail("Your_relationship_with_sponsor", "Please specify your relationship with the sponsor.");
     if (!hasValue(data.Occupation_of_Sponsor)) return cifSchengenFail("Occupation_of_Sponsor", "Please enter sponsor occupation.");

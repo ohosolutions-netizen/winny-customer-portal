@@ -471,9 +471,9 @@
       { id:"personal_cat",   title:"Personal & Contact",              icon:"&#x1F464;" },
       { id:"passport_cat",   title:"Passport & Nationality",          icon:"&#x1F4D8;" },
       { id:"trip_cat",       title:"Trip & Sponsor Details",          icon:"&#x1F3AF;" },
-      { id:"finance_cat",    title:"Employment, Ties &amp; Investments", icon:"&#x1F4BC;" },
+      { id:"finance_cat",    title:"Employment, Ties & Investments", icon:"&#x1F4BC;" },
       { id:"family_cat",     title:"Family",                          icon:"&#x1F46A;" },
-      { id:"history_cat",    title:"Community Ties &amp; Travel History", icon:"&#x1F6C2;" }
+      { id:"history_cat",    title:"Community Ties & Travel History", icon:"&#x1F6C2;" }
     ];
 
     const SCHENGEN_FIELD_CATEGORY_MAP = {
