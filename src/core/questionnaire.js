@@ -965,7 +965,10 @@ async function qHydrateLinkSubmitted(unit, dealId) {
       qState.hydratedIds.push(t.id);
       const tIdx = (unit.travellers || []).indexOf(t);
       const tKey = qSharedKeyFor(unit, tIdx);
-      if (tIdx > 0 && tKey !== unit.familyId) {
+      // The first traveller of another family (not the portal user's) also needs their trip answers
+      // loaded: the flat draft fields only ever hold the portal user's own family.
+      const otherFamilyFirst = tIdx === 0 && unit.familyId !== getPortalUserFamilyId();
+      if ((tIdx > 0 && tKey !== unit.familyId) || otherFamilyFirst) {
         if (!q.unitShared) q.unitShared = {};
         if (!q.unitShared[tKey] || linkFilled) { q.unitShared[tKey] = qRecordToTripAnswers(rec); qState.hydratedTripKeys.push(tKey); }
       }
