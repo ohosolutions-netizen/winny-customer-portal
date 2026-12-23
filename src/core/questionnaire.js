@@ -945,7 +945,9 @@ async function qHydrateLinkSubmitted(unit, dealId) {
       const sameCrm = Object.values(serverRecs).filter(r => r && typeof r === "object" && nm(r.Primary_Traveller_ID) === nm(t.crmId));
       rec = sameCrm.sort((x, y) => String(y.Added_Time || "").localeCompare(String(x.Added_Time || "")))[0] || null;
     }
+    const _src = rec ? "server" : "";
     if (!rec) { try { rec = await fetchQCreatorRecord(dealId, t.id); } catch (_) {} }
+    console.log("[Winny] link answers for", t.firstName, "| source:", _src || (rec ? "report query" : "none"), "| record id:", rec && rec.ID, "| sponsor occupation:", rec && JSON.stringify(rec.What_is_your_financial_sponsor_s_current_occupation), "| fields:", rec ? Object.keys(rec).length : 0);
     const nameOk = rec && first && String(rec.Client_Name || "").toLowerCase().includes(first);
     if (rec && nameOk) {
       const a = qRecordToTravellerAnswers(rec);
