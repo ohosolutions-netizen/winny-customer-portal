@@ -4389,10 +4389,32 @@ async function completeCIF() {
     // For Schengen deals the CRM deal destination is the zone name "Schengen",
     // which is not a CRM country record.  Resolve the actual specific country
     // from the saved CIF instances (e.g. "Switzerland") so Deluge can look it up.
-    const schengenInstance = instances.find(
-      inst => inst.type === "schengen" && inst.country.toLowerCase() !== "schengen"
-    );
-    const resolvedDestination = schengenInstance ? schengenInstance.country : undefined;
+    const schengenInstance = instances.find(inst => inst.type === "schengen");
+    let resolvedDestination;
+    if (schengenInstance) {
+      if (schengenInstance.country.toLowerCase() !== "schengen") {
+        resolvedDestination = schengenInstance.country;
+      } else {
+        // Zone-level "Schengen": use the real country from the CIF answers — the country they
+        // stay in for most of the time (the consulate country), else the country they arrive in
+        // first, else the earliest Schengen country that has travel dates.
+        const pickFrom = (key) => {
+          for (const t of cifInstanceTravellers(schengenInstance)) {
+            const v = String(getByPath(applicationData, cifPath(t.id, "f1", key, schengenInstance.id)) || "").trim();
+            if (v && v.toLowerCase() !== "schengen") return v;
+          }
+          return "";
+        };
+        const dates = applicationData.questionnaire?.travelDates || {};
+        const byDate = Object.entries(dates)
+          .filter(([c, d]) => d && d.entry && SCHENGEN_COUNTRIES.has(String(c).trim().toLowerCase()))
+          .sort((x, y) => String(x[1].entry).localeCompare(String(y[1].entry)))[0]?.[0] || "";
+        resolvedDestination =
+          pickFrom("Please_select_Schengen_country_you_will_stay_for_most_of_the_time") ||
+          pickFrom("Please_select_Schengen_country_you_will_arrive_first") ||
+          byDate || undefined;
+      }
+    }
 
     const requestId = await submitPortalCrmRequest(
       "Create Applications",
