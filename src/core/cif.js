@@ -1667,7 +1667,7 @@ if (finance) {
               <div class="cifx-mc-top">
                 <div class="cifx-mc-av ${avClass}">${escapeHtml(initials)}</div>
                 <div style="flex:1"><div class="cifx-mc-name">${escapeHtml(name)}</div><div class="cifx-mc-role">${escapeHtml(t.type || "Traveller")}</div></div>
-                <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0;white-space:nowrap"${viaLink ? ' title="Submitted by the traveller via the emailed link"' : ""}>${saved ? (viaLink ? "&#x2713; Submitted" : "&#x2713; Saved") : "Not saved"}</span>
+                <span class="cifx-pill ${saved ? "cifx-p-green" : "cifx-p-blue"}" style="flex-shrink:0;white-space:nowrap"${viaLink ? ' title="Submitted by the traveller via the emailed link"' : ""}>${saved ? (viaLink ? "&#x2713; Submitted" : "&#x2713; Saved") : (cifRecordState(t.id, instance?.id)?.status === "edited" ? "Edited \u2013 save again" : "Not saved")}</span>
               </div>
               <div class="cifx-mc-bar-bg"><div class="cifx-mc-bar-fill" style="width:${viaLink ? 100 : pct}%"></div></div>
               <div class="cifx-mc-pct">${viaLink ? "Filled in by the traveller via link" : pct + "% complete"}</div>
