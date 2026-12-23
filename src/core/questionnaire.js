@@ -14,7 +14,7 @@ import { escapeHtml, setByPath } from "../lib/utils.js";
 import { markAutoSavePending, toast, openModal, openWideModal, showLoader, hideLoader } from "../lib/ui.js";
 import { saveDraft } from "./drafts.js";
 import { sendQuestionnaireEmail } from "../api/deal.js";
-import { submitQuestionnaire, fetchQCreatorRecord, checkExternalQuestionnaireSubmission } from "../api/questionnaire.js";
+import { submitQuestionnaire, fetchQCreatorRecord, checkExternalQuestionnaireSubmission, qRecordToTravellerAnswers } from "../api/questionnaire.js";
 import { SCHENGEN_COUNTRIES } from "../config/config.js";
 import { isAdultTraveller } from "./terms.js";
 
@@ -126,6 +126,8 @@ function qLoadUnitSharedData(familyId) {
   unitCompletions: {},      // { familyId: true } — units whose questionnaire was submitted
   lockedView: false,        // true → show the submitted form pages read-only
   lockedCommon: false,      // true → show the common questions page read-only
+  hydratedIds: [],          // travellers whose answers were loaded from their Creator record for the locked view
+  privateIds: [],           // travellers who submitted via link and whose answers cannot be read here
   viewMode: "auto",         // "auto" → overview for multi-unit, form for single-unit; "form" → force form
 };
 
@@ -741,6 +743,11 @@ export function qViewCommon() {
 }
 
 export function qExitLockedView() {
+  // Drop answers that were only loaded for viewing, so they are never saved into the draft.
+  const q0 = applicationData.questionnaire || {};
+  (qState.hydratedIds || []).forEach((id) => { ["finance", "history", "ties"].forEach((k) => { if (q0[k]) delete q0[k][id]; }); });
+  qState.hydratedIds = [];
+  qState.privateIds = [];
   qState.lockedCommon = false;
   qState.lockedView = false;
   qState.viewMode = "auto";
@@ -825,6 +832,7 @@ export async function qViewAnswers(familyId) {
   const qHtml = unit && familyId === getPortalUserFamilyId() ? buildAnswersHtmlFromQState(unit, unitName) : null;
   if (qHtml) {
     if (applicationData.stepStatus.questionnaireCompleted) {
+      await qHydrateLinkSubmitted(unit, dealId);
       const idx = Math.max(0, units.indexOf(unit));
       qState.lockedCommon = false;
       qState.lockedView = true;
@@ -853,6 +861,34 @@ export async function qViewAnswers(familyId) {
     return;
   }
   openWideModal(`Questionnaire — ${escapeHtml(unitName)}`, buildAnswersHtmlFromRecord(record, unitName));
+}
+
+// Travellers who filled their questionnaire through an emailed link have no answers in this
+// draft; their answers only exist in their own Creator record. Load them for the locked view
+// (not saved), or mark the traveller as private when the record cannot be read here.
+async function qHydrateLinkSubmitted(unit, dealId) {
+  const q = applicationData.questionnaire;
+  qState.hydratedIds = [];
+  qState.privateIds = [];
+  for (const t of (unit?.travellers || [])) {
+    if (isQuestionnaireChild(t)) continue;
+    const has = (k) => q[k] && q[k][t.id] && Object.keys(q[k][t.id]).length > 0;
+    if (has("finance") || has("history")) continue;
+    let rec = null;
+    try { rec = await fetchQCreatorRecord(dealId, t.id); } catch (_) {}
+    const first = String(t.firstName || "").trim().toLowerCase();
+    const nameOk = rec && first && String(rec.Client_Name || "").toLowerCase().includes(first);
+    if (rec && nameOk) {
+      const a = qRecordToTravellerAnswers(rec);
+      if (!q.finance) q.finance = {};
+      if (!q.history) q.history = {};
+      if (!q.ties) q.ties = {};
+      q.finance[t.id] = a.finance; q.history[t.id] = a.history; q.ties[t.id] = a.ties;
+      qState.hydratedIds.push(t.id);
+    } else {
+      qState.privateIds.push(t.id);
+    }
+  }
 }
 
 // ── buildAnswersHtmlFromQState ─────────────────────────────────────────────
@@ -1392,6 +1428,14 @@ export function qResetLink(familyId) {
 
     function renderQuestionnaireHTML() {
       if (qState.lockedCommon) return qLockHtml(renderCommonQuestionnaireHTML(), "Case details");
+      if (qState.lockedView) {
+        const unit = deriveQuestionnaireUnits()[qState.activeUnitIndex];
+        const t = unit ? unit.travellers[qState.activeTravellerIndex] : null;
+        if (t && (qState.privateIds || []).includes(t.id)) {
+          const nm = escapeHtml(`${t.firstName || ""} ${t.lastName || ""}`.trim() || "This traveller");
+          return qLockHtml(`<div class="q-sec-body" style="padding:24px"><strong>${nm} filled this questionnaire through their own link.</strong><p style="margin:8px 0 0;color:var(--muted)">Their answers are private to them and are not shown here, so this page is left blank. Your case officer can see them.</p></div>`, "Your questionnaire answers");
+        }
+      }
       const html = renderQuestionnaireHTMLInner();
       return qState.lockedView ? qLockHtml(html, "Your questionnaire answers") : html;
     }

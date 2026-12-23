@@ -1183,4 +1183,77 @@ async function fetchQCreatorRecord(dealId, unitKey) {
   return matched;
 }
 
+// ── qRecordToTravellerAnswers ───────────────────────────────────────────────
+// Turns one Creator questionnaire record (e.g. a traveller's link submission) back into
+// the portal's per-traveller answer shape, so the locked fill-in pages can show it.
+// Inverse of the maps used by saveQuestionnaire; approximate where the record is lossy.
+function qRecordToTravellerAnswers(r) {
+  const flat = (v) => {
+    if (v === null || v === undefined || v === "") return [];
+    const arr = Array.isArray(v) ? v : [v];
+    return arr.map(x => x && typeof x === "object" ? (x.display_value || x.value || "") : String(x)).map(x => String(x).trim()).filter(Boolean);
+  };
+  const text = (v) => flat(v).join(", ");
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const pickKey = (map, v) => { const n = norm(text(v)); return n ? (Object.keys(map).find(k => norm(map[k]) === n) || "") : ""; };
+  const multi = (map, v) => {
+    const got = flat(v).map(norm); const out = {};
+    Object.keys(map).forEach(k => { if (got.includes(norm(map[k]))) out[k] = true; });
+    return out;
+  };
+  const yn = (v) => { const t = text(v).toLowerCase(); return t === "yes" ? "yes" : t === "no" ? "no" : ""; };
+  const first = (...vals) => { for (const v of vals) { if (flat(v).length) return v; } return ""; };
+
+  const fundMap = { "Some one else will pay for me (sponsor or 3rd party)": "sponsor", "My Inviter": "inviter", "Self-funded": "self" };
+  const funding = flat(r.How_will_you_be_funding_your_trip).map(x => fundMap[x]).filter(Boolean);
+
+  const occMulti = { ...multi(occMapPrimary, first(r.What_is_your_current_occupation, r.Please_select_employment_source_of_income_of_your_spouse)) };
+  const itrRaw = text(first(r.Do_your_ITRs_from_the_last_two_years_reflect_your_current_occupation, r.Do_your_spouse_s_ITRs_from_the_last_two_years_reflect_their_occupation)).toLowerCase();
+  const itr = itrRaw === "yes" ? "yes" : itrRaw === "not sure" ? "notsure" : itrRaw === "i do not file itr" ? "nofile" : itrRaw === "no" ? "no" : "";
+  const bizKey = pickKey(bizTypeMap, first(r.What_type_of_business_do_you_own, r.Please_select_your_spouse_s_ownership_type_in_business));
+  const sponsorOcc = pickKey(sponsorOccupMap, r.What_is_your_financial_sponsor_s_current_occupation);
+
+  const finance = {
+    funding,
+    sponsorType: pickKey(sponsorMap, r.Who_is_the_Financial_Sponsor),
+    sponsorOccup: sponsorOcc,
+    sponsorBizType: pickKey(sponsorBizTypeMap, r.What_type_of_business_do_your_financial_sponsor_own),
+    fundsRange: pickKey(fundsRangeMap, r.How_much_liquid_funds_available_to_you_to_support_your_trip),
+    moreInfo: text(r.Please_provide_more_information_about_selection),
+    itr,
+    bizType: bizKey,
+    spouseBizType: bizKey,
+    otherAssetDesc: text(r.Please_provide_which_type_of_other_assets_do_you_own),
+    otherInvestment: text(r.Please_provide_which_type_of_other_investments_do_you_have),
+    otherIncomeDesc: text(r.Please_describe_your_spouse_s_other_source_of_income_employment_which_is_not_listed_above),
+    multiAnswers: {
+      ...occMulti,
+      ...multi(assetMap, r.Please_select_the_types_of_immovable_property_you_own_in_India),
+      ...multi(investMap, r.Please_select_what_kind_of_liquid_investment_you_hold),
+      ...multi(sponsorInvestMap, r.What_liquid_investments_does_the_financial_sponsor_hold_select_all_that_apply),
+    },
+  };
+
+  // Refusal / border details were merged with " | " on save — split them back.
+  let refusalDetail = "", borderDetail = "";
+  text(r.Provide_details_in_Refused_data).split(" | ").forEach(part => {
+    if (/^Visa refusal:/i.test(part)) refusalDetail = part.replace(/^Visa refusal:\s*/i, "");
+    else if (/^Border\/immigration:/i.test(part)) borderDetail = part.replace(/^Border\/immigration:\s*/i, "");
+    else if (part.trim() && !refusalDetail) refusalDetail = part.trim();
+  });
+  const history = {
+    prevTravel: yn(first(r.Own_Travel_History, r.Has_your_spouse_ever_visited_any_country_other_than_their_country_of_nationality)),
+    usaVisa: yn(first(r.Do_you_currently_hold_valid_USA_Visa, r.Does_your_spouse_hold_a_currently_valid_USA_Visa)),
+    refusal: yn(first(r.Do_you_have_any_previous_visa_refusals, r.Has_your_spouse_received_previous_visa_refusals)),
+    border: yn(first(r.Own_Entry_Refusal, r.For_any_country_has_your_spouse_ever_been_refused_entry_at_the_border_deported_stayed_beyond_valid)),
+    criminalRecord: yn(first(r.Own_Criminal_Record, r.Has_your_spouse_ever_had_any_criminal_convictions_driving_offences_outstanding_criminal_proceeding)),
+    refusalDetail, borderDetail,
+    criminalDetail: text(r.Provide_details_in_Criminal_Record),
+  };
+  const ties = { multiAnswers: multi(tiesMap, r.Business_Data) };
+  return { finance, history, ties };
+}
+
+export { qRecordToTravellerAnswers };
+
 export { submitQuestionnaire, saveQuestionnaire, checkExternalQuestionnaireSubmission, fetchQCreatorRecord };
