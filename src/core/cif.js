@@ -1219,19 +1219,27 @@ const CIF_UK_SECTIONS = [
         return rows.length > 0 ? 100 : 0;
       }
       const visibleFields = section.fields.filter(def => cifShowIfMet(travId, def[6]) && def[3] !== "note");
-      const filled = visibleFields.filter(([, form, key]) => {
+      // Measure only the required (*) fields when the section has any, so leaving optional
+      // questions blank does not stop a fully completed form from reaching 100%.
+      const requiredFields = visibleFields.filter(def => def[5]);
+      const measured = requiredFields.length ? requiredFields : visibleFields;
+      const filled = measured.filter(([, form, key]) => {
         const v = getByPath(applicationData, cifPath(travId, form, key));
+        if (Array.isArray(v)) return v.length > 0;
         return v !== undefined && v !== null && v !== "";
       }).length;
-      return visibleFields.length ? Math.round((filled / visibleFields.length) * 100) : 100;
+      return measured.length ? Math.round((filled / measured.length) * 100) : 100;
     }
 
     function cifCategoryProgress(travId, category) {
       const sections = category.sections.map(id => CIF_UK_SECTIONS.find(s => s.id === id))
         .filter(Boolean).filter(s => cifShowIfMet(travId, s.showIf));
       if (!sections.length) return 0;
-      const total = sections.reduce((sum, s) => sum + cifSectionProgress(travId, s), 0);
-      return Math.round(total / sections.length);
+      // Repeating "add an entry" sections (past visits, refusals...) are optional: an empty one is not unfinished work.
+      const counted = sections.filter(s => !s.subform || cifSubformRows(travId, s).length > 0);
+      if (!counted.length) return 100;
+      const total = counted.reduce((sum, s) => sum + cifSectionProgress(travId, s), 0);
+      return Math.round(total / counted.length);
     }
 
     function cifOverallProgress(travId) {
@@ -3290,6 +3298,7 @@ const traveller = travellers.find(t => t.id === travId);
       qs("#stepCIF").innerHTML = `<section class="wizard-panel"><div class="panel-head"><div><h3>${instance.definition.icon} ${escapeHtml(instance.country)} — ${escapeHtml(instance.definition.title)}</h3><p>${state.externalCif ? "Please check the pre-filled answers, complete the rest and submit." : "Complete and save this destination form separately for every traveller."}</p></div></div>
         <div class="panel-body">${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
           <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(name)}</strong> — ${cifProgressNote(travId, instance.id, progress, saved)}.</div>${cifShareBanner(travId, name)}
+          ${cifIsPrivateSubmission(travId, instance.id) ? cifPrivateNotice(name) : ""}<div ${cifIsPrivateSubmission(travId, instance.id) ? 'style="display:none"' : ""}>
           ${instance.definition.stages.length > 1 ? `<div class="cifx-cattabs">${stageTabs}</div>` : ""}
           ${categoryTabsHtml}
           <div class="cifx-stack">${fieldsBodyHtml}</div>
@@ -3297,7 +3306,7 @@ const traveller = travellers.find(t => t.id === travId);
           ${cifShareConsentBlock()}
           <div style="margin-top:20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" onclick="cifSaveTraveller('${travId}')" ${state.cifSaving ? "disabled" : ""}>${state.externalCif ? (state.cifSaving ? "Submitting…" : "Submit my CIF") : state.cifSaving ? "Saving…" : (saved ? "↻ Update this CIF" : "💾 Save this CIF")}</button>
             <small style="color:var(--cx-muted)">${state.externalCif ? "Your answers are kept on this device until you submit." : `${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}`}</small></div>
-        </div></section>`;
+        </div></div></section>`;
     }
 
     // ── Family-unit isolation helpers ─────────────────────────────────────
@@ -3436,6 +3445,7 @@ const traveller = travellers.find(t => t.id === travId);
           <div class="panel-body">
             ${state.externalCif ? "" : cifRenderDestinationTabs(instances) + cifRenderOverview(instance)}
             <div class="cifx-info-b">&#x2139;&#xFE0F; Answering for <strong>${escapeHtml(travName)}</strong> — ${cifProgressNote(travId, instance.id, overallPct, cifIsInstanceSaved(travId, instance.id))}. Switch categories below — every section stays filled in as you move between them.</div>${cifShareBanner(travId, travName)}
+            ${cifIsPrivateSubmission(travId, instance.id) ? cifPrivateNotice(travName) : ""}<div ${cifIsPrivateSubmission(travId, instance.id) ? 'style="display:none"' : ""}>
             <div class="cifx-cattabs">${catTabsHtml}</div>
             <div class="cifx-stack">${sectionsHtml}</div>
             ${(() => {
@@ -3454,6 +3464,7 @@ const traveller = travellers.find(t => t.id === travId);
   </button>
   <small style="color:var(--cx-muted)">${travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length} of ${travellers.length} travellers saved for ${escapeHtml(instance.country)}</small>
 </div>
+            </div>
           </div>
         </section>`;
     }
@@ -3913,6 +3924,103 @@ function cifRunAllGenericValidations(travId, instance) {
   return issues;
 }
 
+// ── Creator rejected the save: find the field(s) it is complaining about and light them up ──
+// Creator's own form scripts answer with a plain alert ("Please enter annual turnover") and never name the
+// field, so the message is matched against the labels of the empty, visible fields. Returns the matches.
+const CIF_ALERT_STOPWORDS = new Set(["please","enter","select","provide","your","the","and","you","for","this","that","with","from","are","have","fill","choose","give","add","tell","about","any","what","which","how","much","many","must","should","need","required","field","fields","details","detail","information","info"]);
+function cifAlertTokens(text) {
+  return String(text || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)
+    .map(w => w.replace(/s$/, "")).filter(w => w.length > 2 && !CIF_ALERT_STOPWORDS.has(w));
+}
+function cifServerAlertMessages(raw) {
+  const text = String(raw || "");
+  const out = [];
+  const re = /"alert_message"\s*:\s*\[([^\]]*)\]/g;
+  let m;
+  while ((m = re.exec(text))) {
+    (m[1].match(/"((?:[^"\\]|\\.)*)"/g) || []).forEach(q => { try { out.push(JSON.parse(q)); } catch { out.push(q.slice(1, -1)); } });
+  }
+  return out;
+}
+function cifFindFieldsForServerError(travId, instance, rawMessage) {
+  const messages = cifServerAlertMessages(rawMessage);
+  if (!messages.length) return { messages, matches: [] };
+  const isEmptyValue = (v) => {
+    if (Array.isArray(v)) return v.length === 0;
+    if (v && typeof v === "object") return !Object.values(v).some(x => String(x || "").trim());
+    return v === undefined || v === null || String(v).trim() === "";
+  };
+  const candidates = [];
+  if (instance.type === "uk") {
+    CIF_UK_SECTIONS.forEach(section => {
+      if (section.subform || !cifShowIfMet(travId, section.showIf)) return;
+      const category = CIF_CATEGORIES.find(c => c.sections.includes(section.id));
+      (section.fields || []).forEach(def => {
+        const [label, form, key, ftype, , , showIf] = def;
+        if (ftype === "note" || !cifShowIfMet(travId, showIf)) return;
+        candidates.push({ label, key, stageTag: form, categoryId: category?.id, path: cifPath(travId, form, key, instance.id),
+          empty: isEmptyValue(getByPath(applicationData, cifPath(travId, form, key, instance.id))) });
+      });
+    });
+  } else {
+    const config = GENERIC_CATEGORY_CONFIG[instance.type];
+    instance.definition.stages.forEach(stage => {
+      const data = cifInstanceData(travId, instance.id)[stage.tag] || {};
+      cifCustomerFields(state.cifMetadata[stage.form]).forEach(field => {
+        if (field.type === 21 || !cifGenericFieldVisible(instance, stage, data, field.link_name)) return;
+        candidates.push({ label: CIF_LABEL_OVERRIDES[field.link_name] || field.display_name || field.link_name, key: field.link_name,
+          stageTag: stage.tag, categoryId: config ? (config.fieldMap[field.link_name] || "__other__") : null,
+          path: cifPath(travId, stage.tag, field.link_name, instance.id), empty: isEmptyValue(data[field.link_name]) });
+      });
+    });
+  }
+  const matches = [];
+  messages.forEach(message => {
+    const wanted = cifAlertTokens(message);
+    if (!wanted.length) return;
+    const scored = candidates.filter(c => c.empty).map(c => {
+      const have = new Set(cifAlertTokens(c.label + " " + String(c.key).replace(/_/g, " ")));
+      return { c, hit: wanted.filter(w => have.has(w)).length };
+    }).filter(x => x.hit / wanted.length >= 0.6);
+    const best = scored.reduce((mx, x) => Math.max(mx, x.hit), 0);
+    scored.filter(x => x.hit === best).slice(0, 4).forEach(x => { if (!matches.includes(x.c)) matches.push(x.c); });
+  });
+  return { messages, matches };
+}
+// Switches to the right tab, paints the matching fields red and explains what Creator asked for.
+function cifHighlightServerError(travId, instance, rawMessage) {
+  let found;
+  try { found = cifFindFieldsForServerError(travId, instance, rawMessage); } catch (e) { console.warn("[Winny] Could not match the Creator error to a field:", e); return false; }
+  if (!found.messages.length) return false;
+  const first = found.matches[0];
+  if (first) {
+    if (instance.type === "uk") { if (first.categoryId) state.activeCifCategory = first.categoryId; }
+    else {
+      state.activeCifStage = first.stageTag;
+      if (GENERIC_CATEGORY_CONFIG[instance.type]) state.activeGenericCifCategory = first.categoryId;
+    }
+  }
+  renderCIF();
+  setTimeout(() => {
+    cifClearValidationHighlights();
+    let firstEl = null;
+    found.matches.forEach(c => {
+      const el = document.querySelector('[data-field="' + c.path + '"]');
+      if (!el) return;
+      el.classList.add("invalid");
+      const err = el.querySelector(".cifx-err");
+      if (err) err.textContent = "Needed: " + found.messages[0];
+      if (!firstEl) firstEl = el;
+    });
+    if (firstEl) firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 200);
+  const list = found.matches.map(c => "<li>" + escapeHtml(String(c.label).replace(/\s*\*\s*$/, "")) + "</li>").join("");
+  openModal("Something is still needed", "<p style='margin:0 0 10px'>The form says: <strong>" + escapeHtml(found.messages.join(" / ")) + "</strong></p>" +
+    (list ? "<p style='margin:0 0 6px'>We have marked the field" + (found.matches.length > 1 ? "s" : "") + " in red:</p><ul style='margin:0;padding-left:20px'>" + list + "</ul>"
+          : "<p style='margin:0'>We could not tell which field this is. Please check the sections for an empty answer.</p>"));
+  return true;
+}
+
 async function cifSaveTraveller(travId) {
   try {
       const t = applicationData.deal.travellers.find(x => x.id === travId);
@@ -3988,7 +4096,8 @@ async function cifSaveTraveller(travId) {
         saveDraft(false);
         toast(`${name}'s ${instance.country} CIF saved ✓`);
       } catch (error) {
-        toast(`Could not save ${name}'s CIF: ${error?.message || String(error)}`);
+        const detail = error?.message || String(error);
+        if (!cifHighlightServerError(travId, instance, detail)) toast(`Could not save ${name}'s CIF: ${detail}`);
       } finally {
         state.cifSaving = null;
         renderCIF();
@@ -6137,6 +6246,8 @@ if (instance?.type === "schengen") {
       const results = {};
       for (const instance of cifDestinationInstances()) {
         for (const t of cifInstanceTravellers(instance, travellers)) {
+          // Their own submission (not shared with us) lives in Creator; never overwrite it with an empty form.
+          if (cifIsPrivateSubmission(t.id, instance.id)) continue;
           try {
             results[`${t.id}:${instance.id}`] = await saveCIFDataForTraveller(t.id, instance.id);
           } catch (error) {
@@ -6319,13 +6430,24 @@ async function cifFetchSharedAnswers(travId, instanceId, rec) {
   }
 }
 
+// A traveller who submitted through the emailed link and did not agree to share: their answers are
+// not available to the portal, so the form is hidden instead of showing an empty one.
+function cifIsPrivateSubmission(travId, instanceId) {
+  if (state.externalCif) return false;
+  const rec = cifRecordState(travId, instanceId);
+  return Boolean(rec?.viaLink && !rec.consent);
+}
+function cifPrivateNotice(name) {
+  return `<div class="qn qn-amber" style="margin:12px 0">${escapeHtml(name)} filled in this CIF through the emailed link and chose not to share their answers, so there is nothing to show or edit here. If something needs changing, send them a new link.</div>`;
+}
+
 function cifProgressNote(travId, instanceId, pct, saved) {
   const rec = cifRecordState(travId, instanceId);
   if (rec?.viaLink) {
     const when = rec.submittedOn ? " on " + escapeHtml(rec.submittedOn) : "";
     const shared = rec.consent
-      ? " The traveller agreed to share their answers, so they are filled in below."
-      : " The traveller chose not to share their answers, so the form below is blank.";
+      ? " The traveller agreed to share their answers, so they are filled in below and can be edited."
+      : "";
     return `<strong style="color:var(--cx-green)">&#x2713; Submitted by the traveller via the emailed link${when}</strong>${shared}`;
   }
   return `${pct}% complete${saved ? ' · <strong style="color:var(--cx-green)">&#x2713; Saved to Zoho</strong>' : ""}`;
@@ -6334,6 +6456,9 @@ function cifProgressNote(travId, instanceId, pct, saved) {
 function cifShareBanner(travId, name) {
   const t = (applicationData.deal.travellers || []).find((x) => x.id === travId);
   if (state.externalCif || !t?.crmId || !applicationData.deal.crmDealId) return "";
+  // The signed-in portal user can fill the form here, so there is nothing to email them.
+  const signedIn = String(applicationData.crmSync?.loggedInEmail || "").trim().toLowerCase();
+  if (signedIn && String(t.email || "").trim().toLowerCase() === signedIn) return "";
   const first = escapeHtml(t.firstName || name || "traveller");
   const rec = cifRecordState(travId, state.activeCifInstance);
   const viaLink = Boolean(rec?.viaLink);
