@@ -1352,7 +1352,7 @@ const stale =
         try { const r = await ZOHO.CRM.API.getRelatedRecords({ Entity: CONFIG.modules.deals, RecordID: dealId, RelatedList: "Traveller_Details", page: 1, per_page: 100 }); const rows = getResponseRows(r); if (rows.length) return rows; } catch(e) { console.warn(e); }
       }
       if (canUseCrmSdk() && window.ZOHO?.CRM?.API?.getAllRecords) {
-        const r = await crmGetRecords(CONFIG.modules.travellers, "id,Name,First_Name,Last_Name,Email,Mobile,Date_of_Birth,Passport_Number,Destination_Name,Service_Type,Traveller_Type,Traveller_Relation,Family_Group,Deal_Name,Created_Time");
+        const r = await crmGetRecords(CONFIG.modules.travellers, "id,Name,First_Name,Last_Name,Email,Mobile,Date_of_Birth,Passport_Number,Destination_Name,Service_Type,Traveller_Type,Traveller_Relation,Family_Group,Travelling_Countries,Deal_Name,Created_Time");
         return getResponseRows(r).filter((row) => readZohoId(row.Deal_Name) === String(dealId));
       }
       return [];
@@ -1435,6 +1435,11 @@ const stale =
           traveller.relationship = crmRelation;
         } else if (crmRelation && crmRelation !== "Additional Traveller" && crmRelation !== "Co-Traveller") {
           traveller.relationship = crmRelation;
+        }
+        // A saved payload that never recorded who goes where: take it from the CRM traveller record.
+        if (!Array.isArray(traveller.countries) || !traveller.countries.length) {
+          const crmCountries = crmTravellerCountries(matchingRow);
+          if (crmCountries.length) traveller.countries = crmCountries;
         }
         matchedCount += 1;
       });
@@ -1682,6 +1687,17 @@ if (!applicationData.currentStep || applicationData.currentStep <= 1) {
 }
     }
 
+    // The countries a traveller is going to, as stored on their CRM traveller record. Without this a
+    // reloaded application has no per-traveller countries and every traveller is shown every destination.
+    function crmTravellerCountries(row) {
+      const raw = row && row.Travelling_Countries;
+      const list = Array.isArray(raw) ? raw : (raw ? String(raw).split(",") : []);
+      return [...new Set(list
+        .map((v) => (v && typeof v === "object") ? (v.display_value || v.name || v.value || "") : v)
+        .map((v) => String(v || "").trim())
+        .filter(Boolean))];
+    }
+
     function hydrateTravellersFromCrm(rows) {
       // Preserve agreement state already loaded from localStorage (draft) so that
       // a CRM field that hasn't propagated yet doesn't overwrite a known-signed state.
@@ -1724,6 +1740,7 @@ if (!applicationData.currentStep || applicationData.currentStep <= 1) {
           email:           readZohoValue(row.Email)  || "",
           mobile:          readZohoValue(row.Mobile) || "",
           passportNumber:  readZohoValue(row.Passport_Number) || "",
+          countries:       crmTravellerCountries(row),
           serviceType:     readZohoValue(row.Service_Type) || applicationData.deal.goal || "",
           agreementSigned: local.agreementSigned || crmSigned,
           agreementSignedAt: local.agreementSignedAt || readZohoValue(row.Agreement_Signed_At) || "",
