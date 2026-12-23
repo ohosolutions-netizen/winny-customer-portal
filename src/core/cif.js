@@ -4082,11 +4082,11 @@ const CIF_DATE_RULES = {
     { t:"past", k:"Business_Start_Date", l:"Business start date" },
     { t:"past", k:"Homemaker_Since", l:"Homemaker since date" },
     { t:"past", k:"Retired_Date", l:"Date of retirement" },
-    { t:"past", k:"UK_Visa_Last_Issued_Date", l:"Date of most recent UK visa" },
+    { t:"before", k:"UK_Visa_Last_Issued_Date", l:"Date of most recent UK visa" },
     { t:"past", k:"UK_Last_Visit_Date", l:"Most recent UK visit date" },
     { t:"past", k:"Father_Date_of_Passing", l:"Father's date of passing" },
     { t:"past", k:"Mother_Date_of_Passing", l:"Mother's date of passing" },
-    { t:"past", k:"Date_of_visa_issue", l:"Date of visa issue" },
+    { t:"before", k:"Date_of_visa_issue", l:"Date of visa issue" },
     { t:"past", k:"Date_of_application", l:"Date of application" },
     { t:"past", sub:"Large_Credit_Entries", k:"Credit_Date", l:"Credit date" },
     { t:"past", sub:"Medical_treatment_in_UK_Main_applicant", k:"When_did_you_start_receiving_this_medical_treatment", l:"Treatment start date" },
@@ -4102,6 +4102,9 @@ const CIF_DATE_RULES = {
     { t:"past", sub:"Convictions_and_other_penalties", k:"Date_you_got_this_penalty", l:"Date of penalty" },
     { t:"past", sub:"Convictions_and_other_penalties", k:"Date_of_judgment", l:"Date of judgment" },
     { t:"past", sub:"Convictions_and_other_penalties", k:"Date_of_penalty", l:"Date of penalty" },
+    { t:"before", k:"Passport_issue_date_Your_passport", l:"Passport issue date" },
+    { t:"before", k:"Passport_issue_date_Other_nationality", l:"Passport issue date" },
+    { t:"before", sub:"Previous_Passports", k:"Prev_Passport_Issue_Date", l:"Previous passport issue date" },
     { t:"order", a:"Passport_issue_date_Your_passport", b:"Passport_expiry_date_Your_passport", la:"Passport issue date", lb:"Passport expiry date" },
     { t:"order", sub:"Previous_Passports", a:"Prev_Passport_Issue_Date", b:"Prev_Passport_Expiry_Date", la:"Previous passport issue date", lb:"Previous passport expiry date" },
     { t:"notPast", k:"Date_you_plan_to_arrive_in_the_UK", l:"Date you plan to arrive in the UK" },
@@ -4116,7 +4119,7 @@ const CIF_DATE_RULES = {
     { t:"order", sub:"International_Travel_Entries", a:"Intl_Trip_Arrival", b:"Intl_Trip_Departure", la:"Arrival date", lb:"Departure date", same:true }
   ],
   schengen: [
-    { t:"past", k:"Date_of_passport_issue", l:"Date of passport issue" },
+    { t:"before", k:"Date_of_passport_issue", l:"Date of passport issue" },
     { t:"future", k:"Date_of_passport_expiry", l:"Date of passport expiry" },
     { t:"order", a:"Date_of_passport_issue", b:"Date_of_passport_expiry", la:"Date of passport issue", lb:"Date of passport expiry" },
     { t:"notPast", k:"When_will_you_depart", l:"Departure date" },
@@ -4130,8 +4133,8 @@ const CIF_DATE_RULES = {
     { t:"past", sub:"Add_details_of_child", k:"When_did_your_child_submitted_fingerprints_for_Schengen_Visa", l:"Child's fingerprint date" }
   ],
   usa: [
-    { t:"past", k:"Date_Last_Visa_Was_Issued", l:"Date last visa was issued" },
-    { t:"past", k:"Issuance_Date", l:"Issuance date" },
+    { t:"before", k:"Date_Last_Visa_Was_Issued", l:"Date last visa was issued" },
+    { t:"before", k:"Issuance_Date", l:"Issuance date" },
     { t:"order", a:"Issuance_Date", b:"Expiration_Date", la:"Issuance date", lb:"Expiration date" },
     { t:"notPast", k:"Date_of_Arrival_in_U_S", l:"Date of arrival in the U.S." },
     { t:"order", a:"Date_of_Arrival_in_U_S", b:"Date_of_Departure_from_U_S", la:"Date of arrival", lb:"Date of departure", same:true },
@@ -4144,14 +4147,16 @@ const CIF_DATE_RULES = {
     { t:"past", sub:"Add_Details_of_Applicant_s_Military_Service", k:"Date_of_Service_From", l:"Service start date" }
   ],
   australia: [
-    { t:"past", k:"Passport_issue_date", l:"Passport issue date" },
+    { t:"before", k:"Passport_issue_date", l:"Passport issue date" },
     { t:"future", k:"Passport_expiry_date", l:"Passport expiry date" },
     { t:"order", a:"Passport_issue_date", b:"Passport_expiry_date", la:"Passport issue date", lb:"Passport expiry date" },
-    { t:"past", k:"Date_of_issue", l:"Date of issue" },
+    { t:"before", k:"Date_of_issue", l:"Date of issue" },
     { t:"order", a:"Date_of_issue", b:"Date_of_expiry", la:"Date of issue", lb:"Date of expiry" },
-    { t:"past", k:"Date_of_issue1", l:"Date of issue" },
+    { t:"before", k:"Date_of_issue1", l:"Date of issue" },
     { t:"order", a:"Date_of_issue1", b:"Date_of_expiry1", la:"Date of issue", lb:"Date of expiry" },
     { t:"order", sub:"Add_document_other_passport_Travel", a:"Date_of_issue", b:"Date_of_expiry", la:"Date of issue", lb:"Date of expiry" },
+    { t:"before", k:"Date_of_issue_Sponsor_s_passport", l:"Sponsor's passport issue date" },
+    { t:"before", sub:"Add_document_other_passport_Travel", k:"Date_of_issue", l:"Date of issue" },
     { t:"order", a:"Date_of_issue_Sponsor_s_passport", b:"Date_of_expiry_Sponsor_s_passport", la:"Sponsor's passport issue date", lb:"Sponsor's passport expiry date" },
     { t:"notPast", k:"Planned_arrival_date", l:"Planned arrival date" },
     { t:"order", a:"Planned_arrival_date", b:"Planned_final_departure_date", la:"Planned arrival date", lb:"Planned final departure date", same:true },
@@ -4208,6 +4213,7 @@ function cifGetDateRuleIssues(travId, instance) {
         const d = toDate(row[rule.k]);
         if (!d) return;
         if (rule.t === "past" && d > today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " cannot be in the future." });
+        if (rule.t === "before" && d >= today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " must be before today. It cannot be today or in the future." });
         if (rule.t === "future" && d <= today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " must be in the future." });
         if (rule.t === "notPast" && d < today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " cannot be in the past." });
       });
