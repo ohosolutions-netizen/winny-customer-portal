@@ -15,6 +15,7 @@ import { CONFIG } from "../config/config.js";
 import { applicationData } from "../store/runtime.js";
 import { qs } from "../lib/dom.js";
 import { getByPath, escapeHtml, formatCurrency, formatDateTime, safeJsonParse } from "../lib/utils.js";
+import { getPortalUserFamilyId } from "../core/questionnaire.js";
 import { getCustomerName, getSelectedServiceNames, isVisitTravel, isDocumentChecklistClear, isFullyPaidStatus } from "../core/derive.js";
 import { getGoalDefinition } from "../core/catalog.js";
 import { cifDestinationInstances, cifInstanceData, cifIsInstanceSaved, cifNormalizeCountry, cifTypeForCountry, cifInstanceSlug } from "../core/cif.js";
@@ -153,6 +154,101 @@ export async function submitApplication() {
       };
     }
 
+    // ── Per-traveller review ──
+    const getTravellerDisplayName = (t) => `${t?.firstName || ""} ${t?.lastName || ""}`.trim() || t?.name || t?.Name || "Traveller";
+    let reviewActiveTraveller = "";
+    function setReviewTraveller(id) { reviewActiveTraveller = String(id || ""); renderReview(); }
+
+    // Answers are shown for the signed-in person's own family, or for another family only when they agreed to share.
+    function reviewCanSeeAnswers(traveller) {
+      const own = getPortalUserFamilyId();
+      return traveller.familyId === own || Boolean((applicationData.questionnaire.unitConsents || {})[traveller.familyId]);
+    }
+
+    function reviewTravellerCifPairs(traveller) {
+      return reviewCifPairs().filter(p => p.travId === traveller.id);
+    }
+
+    function reviewTravellerStatus(traveller) {
+      const q = applicationData.questionnaire || {};
+      const qDone = Boolean((q.submittedUnits || {})[traveller.familyId]);
+      const pairs = reviewTravellerCifPairs(traveller);
+      const cifDone = pairs.length > 0 && pairs.every(p => cifIsInstanceSaved(p.travId, p.instanceId));
+      return { qDone, cifDone, done: qDone && cifDone, pairs };
+    }
+
+    function reviewTravellerSection() {
+      const travellers = applicationData.deal.travellers || [];
+      if (!travellers.length) return "";
+      const active = travellers.find(t => t.id === reviewActiveTraveller) || travellers[0];
+      const statuses = new Map(travellers.map(t => [t.id, reviewTravellerStatus(t)]));
+      const doneCount = travellers.filter(t => statuses.get(t.id).done).length;
+      const tabs = travellers.map(t => {
+        const st = statuses.get(t.id);
+        const on = t.id === active.id;
+        const dot = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:${st.done ? "#16a34a" : "#f59e0b"}"></span>`;
+        return `<button type="button" data-action="review-traveller" data-id="${escapeHtml(t.id)}" style="cursor:pointer;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;border:1px solid ${on ? "transparent" : "#d9e1f0"};background:${on ? "linear-gradient(135deg,#1d4ed8,#0ea5e9)" : "#fff"};color:${on ? "#fff" : "#26324d"}">${dot}${escapeHtml(getTravellerDisplayName(t))}</button>`;
+      }).join("");
+
+      const q = applicationData.questionnaire || {};
+      const st = statuses.get(active.id);
+      const canSee = reviewCanSeeAnswers(active);
+      const sets = (q.unitShared || {});
+      const snap = sets[active.familyId + "::" + active.id] || sets[active.familyId] || (active.familyId === getPortalUserFamilyId() ? q : {});
+      const purposeMap = {
+        "family":"To meet Family Member / Relative", "family-func":"To attend family function",
+        "tourism":"Tourism (customized itinerary)", "tourism-group":"Tourism (Group itinerary)",
+        "business":"Business visit", "friend":"To meet Friend", "convocation":"To attend convocation",
+        "transit":"Transit", "medical":"Medical Treatment", "other":"Other"
+      };
+      const fundsMap = { "4-7l":"4–7 Lakh INR", "7-10l":"7–10 Lakh INR", "10-15l":"10–15 Lakh INR", "15-20l":"15–20 Lakh INR", "20l-plus":"20 Lakh+ INR" };
+      const purpose = (Array.isArray(snap.purpose) ? snap.purpose.map(k => purposeMap[k] || "").filter(Boolean).join(", ") : "");
+      const countries = active.countries && active.countries.length ? active.countries.join(", ") : String(snap.applyingCountries || applicationData.deal.destination || "");
+      const refusalRaw = ((q.history || {})[active.id] || {}).refusal;
+      const fundsRaw = ((q.finance || {})[active.id] || {}).fundsRange;
+      const hidden = "Private (not shared)";
+
+      const travellerCard = reviewCard("Traveller", [
+        ["Name", getTravellerDisplayName(active)],
+        ["Type", active.type || ""],
+        ["Relationship", active.relationship || ""],
+        ["Email", active.email || ""],
+        ["Travelling to", countries]
+      ], 2);
+      const questionnaireCard = reviewCard("Questionnaire", canSee ? [
+        ["Status", st.qDone ? "Submitted" : "Pending"],
+        ["Purpose", purpose],
+        ["Funds", fundsMap[fundsRaw] || ""],
+        ["Refusal", refusalRaw === "yes" ? "Yes" : refusalRaw === "no" ? "No" : ""]
+      ] : [
+        ["Status", st.qDone ? "Submitted" : "Pending"],
+        ["Answers", hidden]
+      ], 2);
+
+      const cifRows = st.pairs.map(p => {
+        const inst = (cifDestinationInstances().find(i => i.id === p.instanceId));
+        const label = inst ? inst.country : p.instanceId.replace(/-[a-z]+$/, "");
+        return [label + " CIF", cifIsInstanceSaved(p.travId, p.instanceId) ? "Saved" : "Pending"];
+      });
+      if (canSee) {
+        const ukPair = st.pairs.find(p => /-uk$/.test(p.instanceId));
+        const p1 = ukPair ? ((cifInstanceData(active.id, ukPair.instanceId).f1) || {}) : {};
+        if (ukPair) {
+          cifRows.push(["Passport", p1.Passport_number_or_travel_document_reference_number || "—"]);
+          cifRows.push(["Employment", p1.What_is_your_employment_status || "—"]);
+          cifRows.push(["City", (p1.Your_current_residence_address || {}).district_city || "—"]);
+        }
+      } else {
+        cifRows.push(["Answers", hidden]);
+      }
+      cifRows.push(["Declarations", st.cifDone ? "Complete" : "Pending"]);
+      const cifCard = reviewCard("CIF forms", cifRows, 4);
+
+      return `<div style="margin:4px 0 12px;font-size:13px;color:#5b6784">Travellers — ${doneCount} of ${travellers.length} fully complete</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${tabs}</div>
+        <div class="review-grid">${travellerCard}${questionnaireCard}${cifCard}</div>`;
+    }
+
     // ── renderReview (source 7821-7849) ──
      function renderReview() {
       const docsPending = isVisitTravel() && !isDocumentChecklistClear();
@@ -166,23 +262,7 @@ export async function submitApplication() {
           ${reviewCard("Customer Information", [["Name",getCustomerName()],["Email",applicationData.customer.email],["Mobile",applicationData.customer.mobile],["Nationality",applicationData.customer.nationality]], 1)}
           ${reviewCard("Deal Information",     [["Deal",applicationData.deal.dealName||"Pending CRM creation"],["Destination",applicationData.deal.destination],["Services",getSelectedServiceNames()],["Travellers",applicationData.deal.travellers.length]], 1)}
           ${reviewCard("Payment Information",  [["Status",applicationData.payment.status],["Method",applicationData.payment.method || (isFullyPaidStatus(applicationData.payment.status) ? "—" : "")],["Total",formatCurrency(applicationData.payment.grandTotal)],["Paid At",applicationData.payment.paidAt?formatDateTime(applicationData.payment.paidAt):(isFullyPaidStatus(applicationData.payment.status) ? "—" : "")]], 1)}
-          ${isVisitTravel() ? reviewCard("Questionnaire Summary",(() => { const qs2 = reviewQuestionnaireSummary(); return [["Purpose",qs2.purpose],["Countries",qs2.countries],["Funds",qs2.funds],["Refusal",qs2.refusal]]; })(), 2) : ""}
-          ${isVisitTravel() ? (() => {
-            const primaryId = (applicationData.deal.travellers.find(t => t.type === "Primary Applicant") || applicationData.deal.travellers[0] || {}).id;
-            const instances = cifDestinationInstances();
-            const ukInstance = instances.find(instance => instance.type === "uk");
-            const p1 = ukInstance ? ((cifInstanceData(primaryId, ukInstance.id).f1) || {}) : {};
-            const cifPairs = reviewCifPairs();
-            const totalCifs = cifPairs.length;
-            const savedCifs = cifPairs.filter(p => cifIsInstanceSaved(p.travId, p.instanceId)).length;
-            return reviewCard("CIF Summary", [
-              ["Destination forms", `${savedCifs} of ${totalCifs} saved`],
-              ["Passport", p1.Passport_number_or_travel_document_reference_number || "—"],
-              ["Employment", p1.What_is_your_employment_status || "—"],
-              ["City", (p1.Your_current_residence_address || {}).district_city || "—"],
-              ["Declarations", declarationsComplete() ? "Complete" : "Pending"]
-            ], 4);
-          })() : ""}
+          ${isVisitTravel() ? `<div style="grid-column:1/-1">${reviewTravellerSection()}</div>` : ""}
         </div>
 `;
     }
@@ -203,4 +283,4 @@ export async function submitApplication() {
         </section>`;
     }
 
-export { renderReview, renderSuccess, reviewCard, getSectionProgress, declarationsComplete };
+export { renderReview, renderSuccess, reviewCard, getSectionProgress, declarationsComplete, setReviewTraveller };

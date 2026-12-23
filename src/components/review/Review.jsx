@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { renderReview, submitApplication } from "../../api/review.js";
+import { renderReview, submitApplication, setReviewTraveller } from "../../api/review.js";
 import { showStep } from "../../core/navigation.js";
 
 // Review island — renderReview() writes into qs("#stepReview"). Delegates the
@@ -16,6 +16,7 @@ export default function Review() {
       const action = btn.dataset.action;
       if (action === "submit-application") submitApplication();
       if (action === "edit-step") showStep(Number(btn.dataset.step));
+      if (action === "review-traveller") setReviewTraveller(btn.dataset.id);
     };
     el.addEventListener("click", onClick);
     return () => el.removeEventListener("click", onClick);
