@@ -6100,6 +6100,7 @@ if (instance?.type === "schengen") {
       const context = cifTravellerContext(travId, instance);
       const existing = cifRecordState(travId, instance.id);
       const ids = Object.assign({}, existing?.ids || {});
+      const stages = instance.definition.stages;
       const extras = {
         f1:cifCommonPayload("uk", context),
         f2:{ What_is_the_main_reason_for_your_visit_to_the_UK1:cifUkPurpose2(travId, instance) },
