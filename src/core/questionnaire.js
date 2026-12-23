@@ -97,6 +97,16 @@ const UNIT_SHARED_KEYS = [
   "invitationLetter","inviterOccup","multiAnswers",
 ];
 
+// The financial sponsor's occupation can have several answers, kept as multiAnswers keys "socc-<value>".
+// Older drafts stored one value in fin.sponsorOccup; that is carried over here.
+const SPONSOR_OCC_KEYS = ["employed", "business", "retired", "homemaker", "other"];
+function qSponsorOccupSelected(fin) {
+  const m = (fin && fin.multiAnswers) || {};
+  const keys = SPONSOR_OCC_KEYS.filter((k) => m["socc-" + k]);
+  if (!keys.length && fin && fin.sponsorOccup) keys.push(fin.sponsorOccup);
+  return keys;
+}
+
 function qSaveUnitSharedData(key) {
   if (!key) return;
   if (!applicationData.questionnaire.unitShared) applicationData.questionnaire.unitShared = {};
@@ -1102,7 +1112,7 @@ function buildAnswersHtmlFromQState(unit, unitName) {
   const s3 = section("💰", "Finances", "#fefce8", [
     row("How will you fund the trip?", mapKeys(fundingKeys, fundingMap)),
     row("Financial sponsor", hasSponsor ? (sponsorMap[fin.sponsorType] || "") : ""),
-    row("Sponsor's occupation", hasSponsor ? (sponsorOccupMap[fin.sponsorOccup] || "") : ""),
+    row("Sponsor's occupation", hasSponsor ? qSponsorOccupSelected(fin).map(k => sponsorOccupMap[k] || k).join(", ") : ""),
     row("Liquid funds available", fundsRangeMap[fin.fundsRange] || ""),
   ]);
 
@@ -2035,15 +2045,16 @@ const finFundingBlocks = primaryFinanceTravellers.map(t => {
           ${qFinOptR(t.id,"sponsorType","employer","Current Employer","")}
           ${qFinOptR(t.id,"sponsorType","event","Event Organizers","")}
         </div>
-        <div class="q-sub" style="margin-top:12px">What is the financial sponsor's current occupation? <span class="q-req">Required</span></div>
+        <div class="q-sub" style="margin-top:12px">What is the financial sponsor's current occupation? <span style="font-size:12px;font-weight:400;color:var(--muted)">(select all that apply)</span> <span class="q-req">Required</span></div>
+        ${(() => { const f = (applicationData.questionnaire.finance || {})[t.id]; if (f && f.sponsorOccup && !SPONSOR_OCC_KEYS.some(k => (f.multiAnswers || {})["socc-" + k])) { f.multiAnswers = f.multiAnswers || {}; f.multiAnswers["socc-" + f.sponsorOccup] = true; } return ""; })()}
         <div class="q-opts c2">
-          ${qFinOptR(t.id,"sponsorOccup","employed","Employed (Job)","")}
-          ${qFinOptR(t.id,"sponsorOccup","business","Business Owner / Self-Employed","")}
-          ${qFinOptR(t.id,"sponsorOccup","retired","Retired","")}
-          ${qFinOptR(t.id,"sponsorOccup","homemaker","Homemaker","")}
-          ${qFinOptR(t.id,"sponsorOccup","other","Other","")}
+          ${qFinOptM(t.id,"socc-employed","Employed (Job)")}
+          ${qFinOptM(t.id,"socc-business","Business Owner / Self-Employed")}
+          ${qFinOptM(t.id,"socc-retired","Retired")}
+          ${qFinOptM(t.id,"socc-homemaker","Homemaker")}
+          ${qFinOptM(t.id,"socc-other","Other")}
         </div>
-        <div class="q-dep ${fin.sponsorOccup==="business"?"show":""}" id="dep-${t.id}-sponsor-biz">
+        <div class="q-dep ${qSponsorOccupSelected(fin).includes("business")?"show":""}" id="dep-${t.id}-sponsor-biz">
           <div class="q-sub">What type of business does the financial sponsor own? <span class="q-req">Required</span></div>
           <div class="q-opts">
             ${qFinOptR(t.id,"sponsorBizType","sole","Sole Proprietorship","")}
@@ -2748,6 +2759,7 @@ markAutoSavePending();
     applicationData.questionnaire.finance[travId].multiAnswers;
 
   answers[key] = selected;
+  if (key === "socc-business") document.getElementById(`dep-${travId}-sponsor-biz`)?.classList.toggle("show", selected);
 
   const exclusiveGroups = {
     "occ-unemployed": ["occ-employed", "occ-freelancer", "occ-business", "occ-homemaker", "occ-pensioner", "occ-retired-nopension", "occ-student", "occ-other"],
@@ -3217,8 +3229,8 @@ markAutoSavePending();
         const selectedFunding = Array.isArray(primaryFin.funding) ? primaryFin.funding : (primaryFin.funding ? [primaryFin.funding] : []);
         if (!selectedFunding.length) return "Trip funding is mandatory.";
         if (selectedFunding.includes("sponsor") && qIsBlank(primaryFin.sponsorType)) return "Financial sponsor is mandatory.";
-        if (selectedFunding.includes("sponsor") && qIsBlank(primaryFin.sponsorOccup)) return "Financial sponsor's current occupation is mandatory.";
-        if (selectedFunding.includes("sponsor") && primaryFin.sponsorOccup === "business" && qIsBlank(primaryFin.sponsorBizType)) return "Financial sponsor's business type is mandatory.";
+        if (selectedFunding.includes("sponsor") && !qSponsorOccupSelected(primaryFin).length) return "Financial sponsor's current occupation is mandatory.";
+        if (selectedFunding.includes("sponsor") && qSponsorOccupSelected(primaryFin).includes("business") && qIsBlank(primaryFin.sponsorBizType)) return "Financial sponsor's business type is mandatory.";
         if (qIsBlank(primaryFin.fundsRange)) return "Available liquid funds is mandatory.";
         return "";
       }

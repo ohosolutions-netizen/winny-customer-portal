@@ -317,8 +317,10 @@ async function saveQuestionnaire(familyId, travellerIndex) {
           ({ sponsor:"Some one else will pay for me (sponsor or 3rd party)", inviter:"My Inviter", self:"Self-funded" })[v]
         ).filter(Boolean),
         Who_is_the_Financial_Sponsor: hasSponsor ? (sponsorMap[tFin.sponsorType] || "") : "",
-        What_is_your_financial_sponsor_s_current_occupation: (hasSponsor && sponsorOccupMap[tFin.sponsorOccup]) ? [sponsorOccupMap[tFin.sponsorOccup]] : [],
-        What_type_of_business_do_your_financial_sponsor_own: (hasSponsor && tFin.sponsorOccup === "business") ? (sponsorBizTypeMap[tFin.sponsorBizType] || "") : "",
+        What_is_your_financial_sponsor_s_current_occupation: hasSponsor
+          ? ["employed","business","retired","homemaker","other"].filter(k => tFinM["socc-" + k] || (!["employed","business","retired","homemaker","other"].some(x => tFinM["socc-" + x]) && tFin.sponsorOccup === k)).map(k => sponsorOccupMap[k]).filter(Boolean)
+          : [],
+        What_type_of_business_do_your_financial_sponsor_own: (hasSponsor && (tFinM["socc-business"] || tFin.sponsorOccup === "business")) ? (sponsorBizTypeMap[tFin.sponsorBizType] || "") : "",
         What_liquid_investments_does_the_financial_sponsor_hold_select_all_that_apply: hasSponsor ? mapMulti(tFinM, sponsorInvestMap) : [],
         How_much_liquid_funds_available_to_you_to_support_your_trip: fundsRangeMap[tFin.fundsRange] || "",
 
@@ -1227,11 +1229,17 @@ function qRecordToTravellerAnswers(r) {
   const itrRaw = text(first(r.Do_your_ITRs_from_the_last_two_years_reflect_your_current_occupation, r.Do_your_spouse_s_ITRs_from_the_last_two_years_reflect_their_occupation)).toLowerCase();
   const itr = itrRaw === "yes" ? "yes" : itrRaw === "not sure" ? "notsure" : itrRaw === "i do not file itr" ? "nofile" : itrRaw === "no" ? "no" : "";
   const bizKey = pickKey(bizTypeMap, first(r.What_type_of_business_do_you_own, r.Please_select_your_spouse_s_ownership_type_in_business));
-  // The link form words these options a little differently, so fall back to matching on key words.
-  const sponsorOccRaw = norm(text(r.What_is_your_financial_sponsor_s_current_occupation));
-  const sponsorOcc = pickKey(sponsorOccupMap, r.What_is_your_financial_sponsor_s_current_occupation)
-    || (!sponsorOccRaw ? "" : /business|self/.test(sponsorOccRaw) ? "business" : /retire/.test(sponsorOccRaw) ? "retired"
-      : /homemaker|housewife/.test(sponsorOccRaw) ? "homemaker" : /employ|job|salar/.test(sponsorOccRaw) ? "employed" : "other");
+  // The link form lets several sponsor occupations be ticked and words them a little differently;
+  // the portal holds one, so take the first value that can be mapped.
+  const soccKeys = [];
+  for (const v of flat(r.What_is_your_financial_sponsor_s_current_occupation)) {
+    const n = norm(v);
+    const exact = Object.keys(sponsorOccupMap).find(k => norm(sponsorOccupMap[k]) === n);
+    const k = exact === "freelancer" ? "business" : (exact === "student" || exact === "unemployed") ? "other" : exact
+      || (/business|self/.test(n) ? "business" : /retire/.test(n) ? "retired" : /homemaker|housewife/.test(n) ? "homemaker" : /employ|job|salar/.test(n) ? "employed" : n ? "other" : "");
+    if (k && !soccKeys.includes(k)) soccKeys.push(k);
+  }
+  const sponsorOcc = soccKeys[0] || "";
 
   const finance = {
     funding,
@@ -1247,6 +1255,7 @@ function qRecordToTravellerAnswers(r) {
     otherInvestment: text(r.Please_provide_which_type_of_other_investments_do_you_have),
     otherIncomeDesc: text(r.Please_describe_your_spouse_s_other_source_of_income_employment_which_is_not_listed_above),
     multiAnswers: {
+      ...soccKeys.reduce((o, k) => { o["socc-" + k] = true; return o; }, {}),
       ...occMulti,
       ...multi(assetMap, r.Please_select_the_types_of_immovable_property_you_own_in_India),
       ...multi(investMap, r.Please_select_what_kind_of_liquid_investment_you_hold),
