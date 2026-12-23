@@ -507,6 +507,7 @@
       "Have_you_finalized_your_travel_itinerary_and_the_countries_you_plan_to_visit":"trip_cat",
       "Please_select_Schengen_country_you_will_arrive_first":"trip_cat",
       "Please_select_Schengen_country_you_will_stay_for_most_of_the_time":"trip_cat",
+      "Applying_for_Country":"trip_cat",
       "Have_you_booked_your_hotel_accommodation":"trip_cat",
       "Have_you_purchased_travel_insurance_for_your_trip":"trip_cat",
       "Number_of_entries_requested":"trip_cat",

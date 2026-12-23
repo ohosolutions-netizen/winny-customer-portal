@@ -1725,7 +1725,6 @@ if (finance) {
       const CIF_SYSTEM_FIELDS = new Set([
       "App_ID","App_iD","APP_Id","Client_Name","Cilent_Name",
       "Case_Officer_Name","Case_officer_name","Case_officer_email_id","Case_officer_s_email",
-      "Applying_for_Country",
       "Deal_ID","This_CIF_belongs_to","UK_CIF_1","UK_CIF_2","UK_CIF_3",
       "Australia_Customer_Information","Australia_Customer_Information_2",
       "Australia_Customer_Information_3","Australia_Customer_Information_4",
@@ -2854,6 +2853,11 @@ function cifSchengenMultiSelectField(label, path, options, req) {
 }
 
 const SCHENGEN_SHOWIF_MAP = {
+  // The embassy country is asked only when it cannot be worked out from the itinerary answers.
+  "Applying_for_Country": { allOf: [
+    { field:"Please_select_Schengen_country_you_will_stay_for_most_of_the_time", equals:"" },
+    { field:"Please_select_Schengen_country_you_will_arrive_first", equals:"" }
+  ] },
   "Your_current_country_of_residence": { field:"Do_you_live_outside_your_home_country", equals:"Yes" },
 
   // ── Purpose of visit ──
@@ -4719,6 +4723,18 @@ async function completeCIF() {
       };
     }
 
+    // The country whose embassy the Schengen application goes to: what the traveller chose, else the country
+    // they stay in most of the time, else the one they arrive in first.
+    function cifSchengenApplyingCountry(travId, instance) {
+      const get = (key) => String(getByPath(applicationData, cifPath(travId, "f1", key, instance.id)) || "").trim();
+      const pick = [
+        get("Applying_for_Country"),
+        get("Please_select_Schengen_country_you_will_stay_for_most_of_the_time"),
+        get("Please_select_Schengen_country_you_will_arrive_first")
+      ].find((v) => v && v.toLowerCase() !== "schengen");
+      return pick || "";
+    }
+
     function cifCommonPayload(type, context, applyingCountry) {
       if (type === "schengen") {
         const p = {
@@ -6249,6 +6265,8 @@ function cifValidateSchengen(data) {
         const missing = cifCustomerFields(state.cifMetadata[stage.form]).filter(field => {
           if (!cifGenericFieldVisible(instance, stage, data, field.link_name)) return false;
           if (!field.mandatory) return false;
+          // A single named Schengen country already gives the embassy country.
+          if (instance.type === "schengen" && field.link_name === "Applying_for_Country" && instance.country && instance.country.toLowerCase() !== "schengen") return false;
           const value = data[field.link_name];
           if (Array.isArray(value)) return !value.length;
           if (value && typeof value === "object") return !Object.values(value).some(v => String(v || "").trim());
@@ -6365,9 +6383,7 @@ if (instance?.type === "schengen") {
       for (const stage of instance.definition.stages) {
         const payload = cifGenericBuildPayload(travId, instance, stage);
         if (stage.tag === "f1") {
-          const longestStayCountry = instance.type === "schengen"
-            ? (getByPath(applicationData, cifPath(travId, "f1", "Please_select_Schengen_country_you_will_stay_for_most_of_the_time", instance.id)) || "")
-            : "";
+          const longestStayCountry = instance.type === "schengen" ? cifSchengenApplyingCountry(travId, instance) : "";
           Object.assign(payload, cifCommonPayload(instance.type, context, longestStayCountry));
         }
         Object.assign(payload, cifChainLinks(instance, ids, stage.tag));
@@ -6397,8 +6413,7 @@ if (instance?.type === "schengen") {
         out[stage.tag] = cifGenericBuildPayload(travId, instance, stage);
       });
       if (instance.type === "schengen") {
-        const stay = getByPath(applicationData, cifPath(travId, "f1", "Please_select_Schengen_country_you_will_stay_for_most_of_the_time", instance.id));
-        const country = stay || instance.country;
+        const country = cifSchengenApplyingCountry(travId, instance) || instance.country;
         if (country && country.toLowerCase() !== "schengen") out.f1.Applying_for_Country = country;
       }
       return out;
