@@ -15,9 +15,9 @@ import { CONFIG } from "../config/config.js";
 import { applicationData } from "../store/runtime.js";
 import { qs } from "../lib/dom.js";
 import { getByPath, escapeHtml, formatCurrency, formatDateTime, safeJsonParse } from "../lib/utils.js";
-import { getCustomerName, getSelectedServiceNames, isVisitTravel, isDocumentChecklistClear } from "../core/derive.js";
+import { getCustomerName, getSelectedServiceNames, isVisitTravel, isDocumentChecklistClear, isFullyPaidStatus } from "../core/derive.js";
 import { getGoalDefinition } from "../core/catalog.js";
-import { cifDestinationInstances, cifInstanceData, cifIsInstanceSaved } from "../core/cif.js";
+import { cifDestinationInstances, cifInstanceData, cifIsInstanceSaved, cifNormalizeCountry, cifTypeForCountry, cifInstanceSlug } from "../core/cif.js";
 import { toast, showLoader, hideLoader, requestRender } from "../lib/ui.js";
 import { saveDraft } from "../core/drafts.js";
 import { submitPortalCrmRequest, pollCreatorRecord } from "./portal.js";
@@ -102,13 +102,55 @@ export async function submitApplication() {
       return Math.round((filled / total) * 100);
     }
 
+    // Every (traveller, destination form) pair this application needs: each traveller only owes the forms for
+    // the countries they are travelling to, whichever family they belong to.
+    function reviewCifPairs() {
+      const travellers = applicationData.deal.travellers || [];
+      const dealCountries = String(applicationData.deal.destination || "").split(",").map(c => c.trim()).filter(Boolean);
+      const pairs = [];
+      travellers.forEach(traveller => {
+        const own = Array.isArray(traveller.countries) && traveller.countries.length ? traveller.countries : dealCountries;
+        const seen = new Set();
+        own.map(c => cifNormalizeCountry(c)).forEach(country => {
+          const key = String(country || "").toLowerCase();
+          if (!country || seen.has(key)) return;
+          seen.add(key);
+          pairs.push({ travId: traveller.id, instanceId: `${cifInstanceSlug(country)}-${cifTypeForCountry(country)}` });
+        });
+      });
+      return pairs;
+    }
+
     // ── declarationsComplete (source 14394-14400) ──
     function declarationsComplete() {
-      const travellers = applicationData.deal.travellers;
-      const instances = cifDestinationInstances();
-      return Boolean(travellers.length && instances.length && instances.every(instance =>
-        travellers.every(traveller => cifIsInstanceSaved(traveller.id, instance.id))
-      ));
+      const pairs = reviewCifPairs();
+      return Boolean(pairs.length && pairs.every(p => cifIsInstanceSaved(p.travId, p.instanceId)));
+    }
+
+    // Questionnaire summary from the answers the questionnaire actually stores (per family and per traveller),
+    // not the old single-form fields.
+    function reviewQuestionnaireSummary() {
+      const q = applicationData.questionnaire || {};
+      const purposeMap = {
+        "family":"To meet Family Member / Relative", "family-func":"To attend family function",
+        "tourism":"Tourism (customized itinerary)", "tourism-group":"Tourism (Group itinerary)",
+        "business":"Business visit", "friend":"To meet Friend", "convocation":"To attend convocation",
+        "transit":"Transit", "medical":"Medical Treatment", "other":"Other"
+      };
+      const fundsMap = { "4-7l":"4–7 Lakh INR", "7-10l":"7–10 Lakh INR", "10-15l":"10–15 Lakh INR", "15-20l":"15–20 Lakh INR", "20l-plus":"20 Lakh+ INR" };
+      const uniq = arr => [...new Set(arr.filter(Boolean))];
+      const sets = [q].concat(Object.values(q.unitShared || {}));
+      const travellers = applicationData.deal.travellers || [];
+      const purposes = uniq(sets.flatMap(x => Array.isArray(x && x.purpose) ? x.purpose.map(k => purposeMap[k] || "") : []));
+      const countries = uniq(sets.flatMap(x => String((x && x.applyingCountries) || "").split(",").map(c => c.trim())));
+      const funds = uniq(travellers.map(t => fundsMap[((q.finance || {})[t.id] || {}).fundsRange] || ""));
+      const refusals = travellers.map(t => ((q.history || {})[t.id] || {}).refusal).filter(Boolean);
+      return {
+        purpose: purposes.join(", ") || (typeof q.purpose === "string" ? q.purpose : ""),
+        countries: countries.join(", ") || q.countriesText || applicationData.deal.destination || "",
+        funds: funds.join(" / ") || q.fundsReady || "",
+        refusal: refusals.length ? (refusals.includes("yes") ? "Yes" : "No") : (q.immigrationRefusal || "")
+      };
     }
 
     // ── renderReview (source 7821-7849) ──
@@ -123,15 +165,16 @@ export async function submitApplication() {
         <div class="review-grid">
           ${reviewCard("Customer Information", [["Name",getCustomerName()],["Email",applicationData.customer.email],["Mobile",applicationData.customer.mobile],["Nationality",applicationData.customer.nationality]], 1)}
           ${reviewCard("Deal Information",     [["Deal",applicationData.deal.dealName||"Pending CRM creation"],["Destination",applicationData.deal.destination],["Services",getSelectedServiceNames()],["Travellers",applicationData.deal.travellers.length]], 1)}
-          ${reviewCard("Payment Information",  [["Status",applicationData.payment.status],["Method",applicationData.payment.method],["Total",formatCurrency(applicationData.payment.grandTotal)],["Paid At",applicationData.payment.paidAt?formatDateTime(applicationData.payment.paidAt):""]], 1)}
-          ${isVisitTravel() ? reviewCard("Questionnaire Summary",[["Purpose",applicationData.questionnaire.purpose],["Countries",applicationData.questionnaire.countriesText],["Funds",applicationData.questionnaire.fundsReady],["Refusal",applicationData.questionnaire.immigrationRefusal]], 2) : ""}
+          ${reviewCard("Payment Information",  [["Status",applicationData.payment.status],["Method",applicationData.payment.method || (isFullyPaidStatus(applicationData.payment.status) ? "—" : "")],["Total",formatCurrency(applicationData.payment.grandTotal)],["Paid At",applicationData.payment.paidAt?formatDateTime(applicationData.payment.paidAt):(isFullyPaidStatus(applicationData.payment.status) ? "—" : "")]], 1)}
+          ${isVisitTravel() ? reviewCard("Questionnaire Summary",(() => { const qs2 = reviewQuestionnaireSummary(); return [["Purpose",qs2.purpose],["Countries",qs2.countries],["Funds",qs2.funds],["Refusal",qs2.refusal]]; })(), 2) : ""}
           ${isVisitTravel() ? (() => {
             const primaryId = (applicationData.deal.travellers.find(t => t.type === "Primary Applicant") || applicationData.deal.travellers[0] || {}).id;
             const instances = cifDestinationInstances();
             const ukInstance = instances.find(instance => instance.type === "uk");
             const p1 = ukInstance ? ((cifInstanceData(primaryId, ukInstance.id).f1) || {}) : {};
-            const totalCifs = instances.length * applicationData.deal.travellers.length;
-            const savedCifs = instances.reduce((sum, instance) => sum + applicationData.deal.travellers.filter(t => cifIsInstanceSaved(t.id, instance.id)).length, 0);
+            const cifPairs = reviewCifPairs();
+            const totalCifs = cifPairs.length;
+            const savedCifs = cifPairs.filter(p => cifIsInstanceSaved(p.travId, p.instanceId)).length;
             return reviewCard("CIF Summary", [
               ["Destination forms", `${savedCifs} of ${totalCifs} saved`],
               ["Passport", p1.Passport_number_or_travel_document_reference_number || "—"],

@@ -6800,5 +6800,6 @@ export {
   cifAddSubformRow, cifRemoveSubformRow, cifGenericAddRow, cifGenericRemoveRow,
   cifRetryMetadata, cifSaveTraveller, cifValidateUsForm1, cifValidateGeneric,
   saveCIFData, cmsToggle, cmsSelect, cmsRemove, cmsClear, cmsFilter, closeAllCmsDropdowns,
-  cifAISuggestDesignations, cifAddRole, cifRemoveRole, cifSendLink, cifToggleShare
+  cifAISuggestDesignations, cifAddRole, cifRemoveRole, cifSendLink, cifToggleShare,
+  cifNormalizeCountry, cifTypeForCountry, cifInstanceSlug
 };
