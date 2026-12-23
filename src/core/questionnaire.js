@@ -153,15 +153,17 @@ function qSharedKeyFor(unit, travIdx) {
 
 // Makes the flat trip fields belong to the given traveller: saves them under whoever had them
 // before, then loads (or pre-fills) the target's. Call it BEFORE changing qState.activeUnitIndex.
-function qActivateShared(units, unitIdx, travIdx) {
+function qActivateShared(units, unitIdx, travIdx, force) {
   const q = applicationData.questionnaire;
   const unit = units[unitIdx];
   if (!unit) return;
   const prevUnit = units[qState.activeUnitIndex];
   const prevKey = q.activeSharedKey || (prevUnit ? prevUnit.familyId : "");
   const key = qSharedKeyFor(unit, travIdx);
-  if (prevKey === key) { q.activeSharedKey = key; return; }
-  if (prevKey) qSaveUnitSharedData(prevKey);
+  // "force" is used when opening the read-only view: a saved draft can claim this key is already
+  // active while the flat fields still hold another family's answers, so always load them.
+  if (prevKey === key && !force) { q.activeSharedKey = key; return; }
+  if (prevKey && prevKey !== key) qSaveUnitSharedData(prevKey);
   const own = (unit.travellers[travIdx] && unit.travellers[travIdx].countries) || [];
   qLoadUnitSharedData(key, key !== unit.familyId ? unit.familyId : "", own);
   q.activeSharedKey = key;
@@ -898,7 +900,7 @@ export async function qViewAnswers(familyId) {
       qState.lockedCommon = false;
       qState.lockedView = true;
       qState.viewMode = "form";
-      qActivateShared(units, idx, 0);
+      qActivateShared(units, idx, 0, true);
       qState.activeUnitIndex = idx;
       qState.activeTravellerIndex = 0;
       qState.currentSection = 0;
