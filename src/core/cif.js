@@ -536,7 +536,8 @@ const CIF_UK_SECTIONS = [
     ["Still receiving it?","Are_you_still_receive_this_public_fund","yesno",null,false],
     ["When did you stop receiving it?","When_did_you_stop_receiving_this_public_fund","date",null,false,{key:"Are_you_still_receive_this_public_fund",equals:"No"}],
   ]},
-  { id:"visaHistory", title:"UK Visa & Leave History", icon:"&#x1F4CB;", fields:[
+  // UK Visitor only: UK visa / leave history and the past-10-years visits to other countries are not asked for other destinations.
+  { id:"visaHistory", title:"UK Visa & Leave History", icon:"&#x1F4CB;", showIf:{country:"United Kingdom"}, fields:[
     ["Issued a UK visa in past 10 years?","f3","Have_you_been_issued_with_a_UK_visa_in_the_past_10_years","yesno",null,false,
       {key:"Have_you_been_to_the_UK_in_the_past_10_years",form:"f3",equals:"Yes"}],
     // FIX: was unconditional — only relevant if issued a UK visa = Yes
@@ -577,7 +578,7 @@ const CIF_UK_SECTIONS = [
   ]},
   // FIX: added section-level showIf — this subform previously rendered unconditionally
   { id:"worldTravel", title:"World Travel History (Other Countries)", icon:"&#x1F30D;", subform:true, form:"f3", key:"World_travel_history",
-    showIf:{key:"Have_you_been_to_any_other_countries_in_the_past_10_years",form:"f3",equals:"Yes"}, rowFields:[
+    showIf:{allOf:[{country:"United Kingdom"},{key:"Have_you_been_to_any_other_countries_in_the_past_10_years",form:"f3",equals:"Yes"}]}, rowFields:[
    ["Which country did you visit?","Which_country_did_you_visit","select",UK_CIF_COUNTRIES,false],
     ["Reason category","What_was_the_reason_for_your_visit_Required","select",["Tourism (including visiting family and friends)","Work","Study","Transit (travelling visiting family and friends)","Other - provide details"],false],
     ["Reason detail","What_was_the_reason_for_your_visit","textarea",null,false],
@@ -714,6 +715,7 @@ const CIF_UK_SECTIONS = [
         if (showIf.anyOf) { showIf.anyOf.forEach(addShowIf); return; }
         if (showIf.allOf) { showIf.allOf.forEach(addShowIf); return; }
         if (showIf.not)   { addShowIf(showIf.not); return; }
+        if (showIf.country !== undefined) return;
         keys.add(`${showIf.form}.${showIf.key}`);
       };
       CIF_UK_SECTIONS.forEach(section => {
@@ -727,6 +729,11 @@ const CIF_UK_SECTIONS = [
 
     function cifShowIfMet(travId, showIf, instanceId) {
       if (!showIf) return true;
+      // Destination-based condition: the question only applies to the named destination's CIF.
+      if (showIf.country !== undefined) {
+        const instance = cifGetInstance(instanceId || state.activeCifInstance);
+        return !instance || cifNormalizeCountry(instance.country) === showIf.country;
+      }
       if (showIf.anyOf) return showIf.anyOf.some(c => cifShowIfMet(travId, c, instanceId));
       if (showIf.allOf) return showIf.allOf.every(c => cifShowIfMet(travId, c, instanceId));
       if (showIf.not)   return !cifShowIfMet(travId, showIf.not, instanceId);
