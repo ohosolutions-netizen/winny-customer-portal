@@ -874,9 +874,19 @@ async function qHydrateLinkSubmitted(unit, dealId) {
     if (isQuestionnaireChild(t)) continue;
     const has = (k) => q[k] && q[k][t.id] && Object.keys(q[k][t.id]).length > 0;
     if (has("finance") || has("history")) continue;
-    let rec = null;
-    try { rec = await fetchQCreatorRecord(dealId, t.id); } catch (_) {}
     const first = String(t.firstName || "").trim().toLowerCase();
+    let rec = null;
+    // Match by the traveller's own ids (never by name): the server files each consented record
+    // under its Family_Group (the traveller id for link submissions), and the link also stores
+    // the traveller's CRM id on the record as Primary_Traveller_ID.
+    const serverRecs = window.__winnyServerQRecords || {};
+    const nm = (x) => String(x || "").trim().toLowerCase();
+    if (serverRecs[t.id] && typeof serverRecs[t.id] === "object") rec = serverRecs[t.id];
+    if (!rec && t.crmId) {
+      const sameCrm = Object.values(serverRecs).filter(r => r && typeof r === "object" && nm(r.Primary_Traveller_ID) === nm(t.crmId));
+      rec = sameCrm.sort((x, y) => String(y.Added_Time || "").localeCompare(String(x.Added_Time || "")))[0] || null;
+    }
+    if (!rec) { try { rec = await fetchQCreatorRecord(dealId, t.id); } catch (_) {} }
     const nameOk = rec && first && String(rec.Client_Name || "").toLowerCase().includes(first);
     if (rec && nameOk) {
       const a = qRecordToTravellerAnswers(rec);
