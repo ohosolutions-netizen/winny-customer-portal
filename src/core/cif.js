@@ -1643,21 +1643,38 @@ if (finance) {
         </div>`;
 
       const travelDates = applicationData.questionnaire.travelDates || {};
+      // Route stops in travel order (by entry date; countries without dates keep their saved order at the end),
+      // with the stay length and — when not everyone goes — which travellers each stop covers.
+      const unitTravs = activeFamilyUnitTravellers();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const toTime = (v) => { const t = Date.parse(String(v || "").slice(0, 10) + "T00:00:00"); return Number.isNaN(t) ? null : t; };
+      const stopsByCountry = destinations.map((c, idx) => {
+        const td = travelDates[c] || {};
+        const inT = toTime(td.entry), outT = toTime(td.exit);
+        const days = inT !== null && outT !== null && outT >= inT ? Math.round((outT - inT) / dayMs) + 1 : null;
+        const who = unitTravs.filter(t => (t.countries || []).some(x => cifNormalizeCountry(x) === cifNormalizeCountry(c)));
+        const everyone = who.length === unitTravs.length;
+        const names = who.map(t => (t.firstName || "").trim() || "Traveller");
+        const sub = td.entry ? `${td.entry}${td.exit ? " – " + td.exit : ""}${days ? " · " + days + (days === 1 ? " day" : " days") : ""}` : "Dates TBC";
+        const whoLabel = !everyone && names.length ? (names.join(" & ") + " only") : "";
+        return { label: c, sub, whoLabel, sortKey: inT, idx, names, everyone };
+      }).sort((x, y) => (x.sortKey === null) - (y.sortKey === null) || (x.sortKey - y.sortKey) || (x.idx - y.idx));
       const routeStops = [
         { label: "India", sub: "Departure" },
-        ...destinations.map(c => {
-          const td = travelDates[c] || {};
-          const sub = td.entry ? `${td.entry}${td.exit ? " – " + td.exit : ""}` : "Dates TBC";
-          return { label: c, sub };
-        }),
+        ...stopsByCountry,
         { label: "India", sub: "Return" }
       ];
+      const joiners = stopsByCountry.filter(st => !st.everyone);
+      const routeNote = joiners.length
+        ? joiners.map(st => st.names.join(" & ") + " " + (st.names.length > 1 ? "travel" : "travels") + " to " + st.label + " only.").join(" ")
+        : "";
       const routeHtml = destinations.length ? `
         <div class="cifx-route-card">
           <div class="cifx-route-title">&#x1F5FA;&#xFE0F; Planned Route</div>
           <div class="cifx-route-wrap">
-            ${routeStops.map((stop, i) => `${i > 0 ? '<span class="cifx-route-arrow">&#x2192;</span>' : ""}<div class="cifx-route-stop"><strong>${escapeHtml(stop.label)}</strong><span>${escapeHtml(stop.sub)}</span></div>`).join("")}
+            ${routeStops.map((stop, i) => `${i > 0 ? '<span class="cifx-route-arrow">&#x2192;</span>' : ""}<div class="cifx-route-stop"><strong>${escapeHtml(stop.label)}</strong><span>${escapeHtml(stop.sub)}</span>${stop.whoLabel ? `<span style="display:block;margin-top:2px;font-weight:600">${escapeHtml(stop.whoLabel)}</span>` : ""}</div>`).join("")}
           </div>
+          ${routeNote ? `<div style="margin-top:10px;font-size:12px;color:var(--cx-muted)">${escapeHtml(routeNote)}</div>` : ""}
         </div>` : "";
 
       const memberGridHtml = `
