@@ -4811,6 +4811,14 @@ async function completeCIF() {
         const value = cifGenericTransformValue(data[field.link_name], field, instance.type);
         if (value !== undefined && !(Array.isArray(value) && !value.length)) payload[field.link_name] = value;
       });
+      // Creator's Schengen form requires these two even for students, the unemployed and housewives, whom the
+      // portal does not ask. Send an honest "none" so the form is accepted.
+      if (instance.type === "schengen") {
+        const defaults = { "What_is_your_personal_annual_income": "0", "Do_your_ITRs_from_last_two_years_reflects_your_occupation": "I do not file ITR" };
+        Object.keys(defaults).forEach((name) => {
+          if (payload[name] === undefined && !cifGenericFieldVisible(instance, stage, data, name)) payload[name] = defaults[name];
+        });
+      }
       return payload;
     }
     function cifValidateUsForm1(data) {
