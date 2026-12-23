@@ -1227,7 +1227,11 @@ function qRecordToTravellerAnswers(r) {
   const itrRaw = text(first(r.Do_your_ITRs_from_the_last_two_years_reflect_your_current_occupation, r.Do_your_spouse_s_ITRs_from_the_last_two_years_reflect_their_occupation)).toLowerCase();
   const itr = itrRaw === "yes" ? "yes" : itrRaw === "not sure" ? "notsure" : itrRaw === "i do not file itr" ? "nofile" : itrRaw === "no" ? "no" : "";
   const bizKey = pickKey(bizTypeMap, first(r.What_type_of_business_do_you_own, r.Please_select_your_spouse_s_ownership_type_in_business));
-  const sponsorOcc = pickKey(sponsorOccupMap, r.What_is_your_financial_sponsor_s_current_occupation);
+  // The link form words these options a little differently, so fall back to matching on key words.
+  const sponsorOccRaw = norm(text(r.What_is_your_financial_sponsor_s_current_occupation));
+  const sponsorOcc = pickKey(sponsorOccupMap, r.What_is_your_financial_sponsor_s_current_occupation)
+    || (!sponsorOccRaw ? "" : /business|self/.test(sponsorOccRaw) ? "business" : /retire/.test(sponsorOccRaw) ? "retired"
+      : /homemaker|housewife/.test(sponsorOccRaw) ? "homemaker" : /employ|job|salar/.test(sponsorOccRaw) ? "employed" : "other");
 
   const finance = {
     funding,

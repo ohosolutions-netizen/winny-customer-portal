@@ -1710,22 +1710,22 @@ if (isChildTraveller) {
         !Array.isArray(t.countries) || !t.countries.length ||
         t.countries.some(c => _ownTripCountries.includes(String(c).trim()));
       const questionnaireTravellerSlots = [];
-      if (spouseTraveller && _sharesCountry(spouseTraveller)) questionnaireTravellerSlots.push({ trav: spouseTraveller, relation: "Spouse" });
-      children.filter(_sharesCountry).slice(0, 3).forEach((child, i) => questionnaireTravellerSlots.push({ trav: child, relation: `Child ${i + 1}` }));
+      if (spouseTraveller && spouseTraveller.id !== activeTraveller.id && _sharesCountry(spouseTraveller)) questionnaireTravellerSlots.push({ trav: spouseTraveller, relation: "Spouse" });
+      children.filter(c => c.id !== activeTraveller.id && _sharesCountry(c)).slice(0, 3).forEach((child, i) => questionnaireTravellerSlots.push({ trav: child, relation: `Child ${i + 1}` }));
       allTravellers
         .filter(t =>
-          t.id !== (primaryTraveller.id || "") &&
+          t.id !== activeTraveller.id &&
           (!spouseTraveller || t.id !== spouseTraveller.id) &&
           !children.slice(0, 3).some(child => child.id === t.id) &&
           _sharesCountry(t)
         )
         .forEach(t => {
           if (questionnaireTravellerSlots.length < 4) {
-            const _r = t.relationship || t.type || "";
+            const _r = t.type === "Primary Applicant" ? (activeTraveller.type === "Spouse" ? "Spouse" : "") : (t.relationship || t.type || "");
             questionnaireTravellerSlots.push({ trav: t, relation: ["Additional Traveller", "Co-Traveller", "additional traveller"].includes(_r) ? "" : _r });
           }
         });
-      const companionCount = allTravellers.filter(t => t.id !== (primaryTraveller.id || "") && _sharesCountry(t)).length;
+      const companionCount = allTravellers.filter(t => t.id !== activeTraveller.id && _sharesCountry(t)).length;
       const totalPeopleTravellingValue = companionCount === 0 ? "None" : String(Math.min(companionCount, 4));
       const travellerReadonlyRows = questionnaireTravellerSlots.length
         ? questionnaireTravellerSlots.map((slot, i) => {
@@ -2568,7 +2568,7 @@ const finAssetBlocks = primaryFinanceTravellers.map(t => {
               <h3>Case Questionnaire${_isMultiUnit ? ` — ${escapeHtml(_activeUnit.label)}` : ""}</h3>
               <p>Your answers generate your personalised document checklist and prepare your application file.</p>
             </div>
-            ${(_isMultiUnit || (_activeUnit?.travellers?.length || 0) > 1) ? `<button class="btn" type="button" onclick="qBackToOverview()">&#x2190; All Questionnaires</button>` : ""}
+            ${(!qState.lockedView && (_isMultiUnit || (_activeUnit?.travellers?.length || 0) > 1)) ? `<button class="btn" type="button" onclick="qBackToOverview()">&#x2190; All Questionnaires</button>` : ""}
           </div>
           <div class="panel-body">
             ${!isFirstTraveller ? `
