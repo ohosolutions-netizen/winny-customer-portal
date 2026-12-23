@@ -4021,6 +4021,157 @@ function cifHighlightServerError(travId, instance, rawMessage) {
   return true;
 }
 
+// ── Obvious date sense-checks (a date in the right half of the calendar, ranges the right way round) ──
+// Rules are matched by Creator field name inside whichever stage holds that field, and also run on every
+// row of the repeating "add an entry" sections (sub). Empty or unreadable dates are ignored: "required" is checked elsewhere.
+//   past:    the date cannot be after today         (issue dates, past events, when someone joined/retired...)
+//   future:  the date must be after today           (passport expiry)
+//   notPast: the date cannot be before today        (planned arrival / departure)
+//   order:   a must be before b (or the same day when same:true) — expiry after issue, departure after arrival...
+const CIF_DATE_RULES = {
+  uk: [
+    { t:"past", k:"Date_of_Marriage", l:"Date of marriage" },
+    { t:"past", k:"Date_of_Divorce", l:"Date of divorce" },
+    { t:"past", k:"Date_of_Spouse_Passing", l:"Date of spouse's passing" },
+    { t:"past", k:"Date_you_started_working", l:"Employment start date" },
+    { t:"past", k:"Self_Employed_Start_Date", l:"Business start date" },
+    { t:"past", k:"Business_Start_Date", l:"Business start date" },
+    { t:"past", k:"Homemaker_Since", l:"Homemaker since date" },
+    { t:"past", k:"Retired_Date", l:"Date of retirement" },
+    { t:"past", k:"UK_Visa_Last_Issued_Date", l:"Date of most recent UK visa" },
+    { t:"past", k:"UK_Last_Visit_Date", l:"Most recent UK visit date" },
+    { t:"past", k:"Father_Date_of_Passing", l:"Father's date of passing" },
+    { t:"past", k:"Mother_Date_of_Passing", l:"Mother's date of passing" },
+    { t:"past", k:"Date_of_visa_issue", l:"Date of visa issue" },
+    { t:"past", k:"Date_of_application", l:"Date of application" },
+    { t:"past", sub:"Large_Credit_Entries", k:"Credit_Date", l:"Credit date" },
+    { t:"past", sub:"Medical_treatment_in_UK_Main_applicant", k:"When_did_you_start_receiving_this_medical_treatment", l:"Treatment start date" },
+    { t:"past", sub:"Medical_treatment_in_UK_Main_applicant", k:"When_did_you_stop_receiving_this_medical_treatment", l:"Treatment end date" },
+    { t:"past", sub:"Public_funds_Main_applicant", k:"When_did_you_start_receiving_this_public_fund", l:"Public funds start date" },
+    { t:"past", sub:"Public_funds_Main_applicant", k:"When_did_you_stop_receiving_this_public_fund", l:"Public funds end date" },
+    { t:"past", sub:"World_travel_history", k:"When_did_you_enter_this_country", l:"Date entered country" },
+    { t:"past", sub:"World_travel_history", k:"When_did_you_leave_this_country", l:"Date left country" },
+    { t:"past", sub:"Details_of_an_immigration_problem", k:"When_did_this_immigration_problem_happen", l:"Date of the immigration problem" },
+    { t:"past", sub:"History_Breach_of_UK_immigration_law", k:"When_did_this_breach_of_UK_immigration_law_happen", l:"Date of the breach" },
+    { t:"past", sub:"Convictions_and_other_penalties", k:"Date_you_were_sentenced", l:"Date sentenced" },
+    { t:"past", sub:"Convictions_and_other_penalties", k:"Date_of_the_penalty", l:"Date of penalty" },
+    { t:"past", sub:"Convictions_and_other_penalties", k:"Date_you_got_this_penalty", l:"Date of penalty" },
+    { t:"past", sub:"Convictions_and_other_penalties", k:"Date_of_judgment", l:"Date of judgment" },
+    { t:"past", sub:"Convictions_and_other_penalties", k:"Date_of_penalty", l:"Date of penalty" },
+    { t:"order", a:"Passport_issue_date_Your_passport", b:"Passport_expiry_date_Your_passport", la:"Passport issue date", lb:"Passport expiry date" },
+    { t:"order", sub:"Previous_Passports", a:"Prev_Passport_Issue_Date", b:"Prev_Passport_Expiry_Date", la:"Previous passport issue date", lb:"Previous passport expiry date" },
+    { t:"notPast", k:"Date_you_plan_to_arrive_in_the_UK", l:"Date you plan to arrive in the UK" },
+    { t:"order", a:"Date_you_plan_to_arrive_in_the_UK", b:"Date_you_plan_to_leave_the_UK", la:"Arrival date", lb:"Departure date", same:true },
+    { t:"order", a:"Hotel_Check_In_Date", b:"Hotel_Check_Out_Date", la:"Hotel check-in date", lb:"Hotel check-out date", same:true },
+    { t:"order", a:"Airbnb_Check_In_Date", b:"Airbnb_Check_Out_Date", la:"Rental check-in date", lb:"Rental check-out date", same:true },
+    { t:"order", a:"Date_of_your_most_recent_visit", b:"End_date_of_your_most_recent_visit", la:"Most recent visit start date", lb:"Most recent visit end date", same:true },
+    { t:"order", a:"Date_of_your_second_recent_visit", b:"End_date_of_your_second_recent_visit", la:"Second recent visit start date", lb:"Second recent visit end date", same:true },
+    { t:"order", sub:"Medical_treatment_in_UK_Main_applicant", a:"When_did_you_start_receiving_this_medical_treatment", b:"When_did_you_stop_receiving_this_medical_treatment", la:"Treatment start date", lb:"Treatment end date", same:true },
+    { t:"order", sub:"Public_funds_Main_applicant", a:"When_did_you_start_receiving_this_public_fund", b:"When_did_you_stop_receiving_this_public_fund", la:"Public funds start date", lb:"Public funds end date", same:true },
+    { t:"order", sub:"World_travel_history", a:"When_did_you_enter_this_country", b:"When_did_you_leave_this_country", la:"Date entered country", lb:"Date left country", same:true },
+    { t:"order", sub:"International_Travel_Entries", a:"Intl_Trip_Arrival", b:"Intl_Trip_Departure", la:"Arrival date", lb:"Departure date", same:true }
+  ],
+  schengen: [
+    { t:"past", k:"Date_of_passport_issue", l:"Date of passport issue" },
+    { t:"future", k:"Date_of_passport_expiry", l:"Date of passport expiry" },
+    { t:"order", a:"Date_of_passport_issue", b:"Date_of_passport_expiry", la:"Date of passport issue", lb:"Date of passport expiry" },
+    { t:"notPast", k:"When_will_you_depart", l:"Departure date" },
+    { t:"order", a:"When_will_you_depart", b:"When_will_you_return", la:"Departure date", lb:"Return date", same:true },
+    { t:"past", k:"When_did_you_join_this_organisation", l:"Date you joined the organisation" },
+    { t:"past", k:"When_did_you_retire", l:"Retirement date" },
+    { t:"past", k:"When_did_your_spouse_join_this_organisation", l:"Date your spouse joined the organisation" },
+    { t:"past", k:"When_did_your_spouse_retire", l:"Spouse's retirement date" },
+    { t:"past", k:"When_did_you_submitted_fingerprints_for_Schengen_Visa", l:"Fingerprint date" },
+    { t:"past", k:"When_did_your_spouse_submitted_fingerprints_for_Schengen_Visa", l:"Spouse's fingerprint date" },
+    { t:"past", sub:"Add_details_of_child", k:"When_did_your_child_submitted_fingerprints_for_Schengen_Visa", l:"Child's fingerprint date" }
+  ],
+  usa: [
+    { t:"past", k:"Date_Last_Visa_Was_Issued", l:"Date last visa was issued" },
+    { t:"past", k:"Issuance_Date", l:"Issuance date" },
+    { t:"order", a:"Issuance_Date", b:"Expiration_Date", la:"Issuance date", lb:"Expiration date" },
+    { t:"notPast", k:"Date_of_Arrival_in_U_S", l:"Date of arrival in the U.S." },
+    { t:"order", a:"Date_of_Arrival_in_U_S", b:"Date_of_Departure_from_U_S", la:"Date of arrival", lb:"Date of departure", same:true },
+    { t:"past", sub:"Add_previous_U_S_Visit_Details", k:"Date_field", l:"Previous U.S. visit date" },
+    { t:"order", sub:"Add_Employer_Employment_information", a:"Employment_Date_From", b:"Employment_Date_To", la:"Employment start date", lb:"Employment end date", same:true },
+    { t:"past", sub:"Add_Employer_Employment_information", k:"Employment_Date_From", l:"Employment start date" },
+    { t:"order", sub:"Add_Educational_information", a:"Date_of_Attendance_From", b:"Date_of_Attendance_To", la:"Attendance start date", lb:"Attendance end date", same:true },
+    { t:"past", sub:"Add_Educational_information", k:"Date_of_Attendance_From", l:"Attendance start date" },
+    { t:"order", sub:"Add_Details_of_Applicant_s_Military_Service", a:"Date_of_Service_From", b:"Date_of_Service_To", la:"Service start date", lb:"Service end date", same:true },
+    { t:"past", sub:"Add_Details_of_Applicant_s_Military_Service", k:"Date_of_Service_From", l:"Service start date" }
+  ],
+  australia: [
+    { t:"past", k:"Passport_issue_date", l:"Passport issue date" },
+    { t:"future", k:"Passport_expiry_date", l:"Passport expiry date" },
+    { t:"order", a:"Passport_issue_date", b:"Passport_expiry_date", la:"Passport issue date", lb:"Passport expiry date" },
+    { t:"past", k:"Date_of_issue", l:"Date of issue" },
+    { t:"order", a:"Date_of_issue", b:"Date_of_expiry", la:"Date of issue", lb:"Date of expiry" },
+    { t:"past", k:"Date_of_issue1", l:"Date of issue" },
+    { t:"order", a:"Date_of_issue1", b:"Date_of_expiry1", la:"Date of issue", lb:"Date of expiry" },
+    { t:"order", sub:"Add_document_other_passport_Travel", a:"Date_of_issue", b:"Date_of_expiry", la:"Date of issue", lb:"Date of expiry" },
+    { t:"order", a:"Date_of_issue_Sponsor_s_passport", b:"Date_of_expiry_Sponsor_s_passport", la:"Sponsor's passport issue date", lb:"Sponsor's passport expiry date" },
+    { t:"notPast", k:"Planned_arrival_date", l:"Planned arrival date" },
+    { t:"order", a:"Planned_arrival_date", b:"Planned_final_departure_date", la:"Planned arrival date", lb:"Planned final departure date", same:true },
+    { t:"order", sub:"Details_of_the_additional_entry", a:"Date_from", b:"Date_to", la:"Date from", lb:"Date to", same:true },
+    { t:"order", a:"Course_start_date", b:"Course_end_date", la:"Course start date", lb:"Course end date", same:true },
+    { t:"order", a:"Current_study_start_date", b:"Current_study_end_date", la:"Current study start date", lb:"Current study end date", same:true },
+    { t:"past", k:"Start_date_with_current_employer", l:"Start date with current employer" },
+    { t:"order", sub:"Add_event_details", a:"Date_from", b:"Date_to", la:"Date from", lb:"Date to", same:true },
+    { t:"order", a:"Health_insurance_cover_start_date", b:"Health_insurance_cover_end_date", la:"Health insurance start date", lb:"Health insurance end date", same:true },
+    { t:"order", sub:"Add_visit_details", a:"Visit_start_date", b:"Visit_end_date", la:"Visit start date", lb:"Visit end date", same:true },
+    { t:"past", sub:"Add_visit_details", k:"Visit_start_date", l:"Visit start date" },
+    { t:"past", sub:"Add_offense_detail", k:"Date_of_offence", l:"Date of offence" },
+    { t:"past", sub:"Add_details_in_conviction_offense", k:"Date_of_conviction", l:"Date of conviction" },
+    { t:"past", sub:"Add_details_in_Domestic_violence", k:"Date_order_raised", l:"Date the order was raised" },
+    { t:"order", sub:"Add_Service_details", a:"Service_start_date", b:"Service_end_date", la:"Service start date", lb:"Service end date", same:true },
+    { t:"past", sub:"Add_Service_details", k:"Service_start_date", l:"Service start date" },
+    { t:"order", sub:"Add_training_details", a:"Start_date_of_training", b:"End_date_of_training", la:"Training start date", lb:"Training end date", same:true }
+  ]
+};
+function cifGetDateRuleIssues(travId, instance) {
+  const rules = CIF_DATE_RULES[instance.type];
+  if (!rules) return [];
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const toDate = (v) => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(v.trim())) return null;
+    const d = new Date(v.trim().slice(0, 10) + "T00:00:00");
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const catConfig = GENERIC_CATEGORY_CONFIG[instance.type] || null;
+  const ukCategory = (key) => {
+    if (instance.type !== "uk") return null;
+    const section = CIF_UK_SECTIONS.find(sec => (sec.fields || []).some(def => def[2] === key) || (sec.rowFields || []).some(def => def[1] === key));
+    return CIF_CATEGORIES.find(c => section && c.sections.includes(section.id))?.id || null;
+  };
+  const categoryFor = (key, sub) => catConfig ? (catConfig.fieldMap[sub || key] || catConfig.fieldMap[key] || null) : ukCategory(sub || key);
+  const issues = [];
+  instance.definition.stages.forEach(stage => {
+    const data = cifInstanceData(travId, instance.id)[stage.tag] || {};
+    rules.forEach(rule => {
+      const containers = rule.sub
+        ? (Array.isArray(data[rule.sub]) ? data[rule.sub].map((row, i) => ({ row: row || {}, prefix: rule.sub + "." + i + ".", where: " (entry " + (i + 1) + ")" })) : [])
+        : [{ row: data, prefix: "", where: "" }];
+      containers.forEach(({ row, prefix, where }) => {
+        const path = (k) => cifPath(travId, stage.tag, prefix + k, instance.id);
+        if (rule.t === "order") {
+          const da = toDate(row[rule.a]), db = toDate(row[rule.b]);
+          if (!da || !db) return;
+          if (rule.same ? db < da : db <= da) {
+            issues.push({ paths: [path(rule.a), path(rule.b)], categoryId: categoryFor(rule.b, rule.sub),
+              message: rule.lb + where + " must be " + (rule.same ? "on or after " : "after ") + rule.la.charAt(0).toLowerCase() + rule.la.slice(1) + "." });
+          }
+          return;
+        }
+        const d = toDate(row[rule.k]);
+        if (!d) return;
+        if (rule.t === "past" && d > today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " cannot be in the future." });
+        if (rule.t === "future" && d <= today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " must be in the future." });
+        if (rule.t === "notPast" && d < today) issues.push({ paths: [path(rule.k)], categoryId: categoryFor(rule.k, rule.sub), message: rule.l + where + " cannot be in the past." });
+      });
+    });
+  });
+  return issues;
+}
+
 async function cifSaveTraveller(travId) {
   try {
       const t = applicationData.deal.travellers.find(x => x.id === travId);
@@ -4031,6 +4182,7 @@ async function cifSaveTraveller(travId) {
         const issues = [
           ...cifGetInvalidBirthDateIssues(travId, instance.id),
           ...cifGetUkDateIssues(travId, instance.id),
+          ...cifGetDateRuleIssues(travId, instance),
           ...cifRunAllUkValidations(travId, instance.id),
         ];
         if (issues.length) {
@@ -4049,6 +4201,7 @@ async function cifSaveTraveller(travId) {
           issues = [
             ...cifGetInvalidBirthDateIssues(travId, instance.id),
             ...cifGetFormatIssues(travId, instance),
+            ...cifGetDateRuleIssues(travId, instance),
             ...cifRunAllGenericValidations(travId, instance),
           ];
         } catch (validationErr) {
